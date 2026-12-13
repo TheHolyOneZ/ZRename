@@ -15,17 +15,26 @@ interface ToastState {
   dismiss: (id: number) => void;
 }
 
+export const NOTICE_MS = 4200;
+export const ERROR_MS = 15_000;
+
 let nextId = 1;
 
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
   push: (kind, message, detail) => {
     const id = nextId++;
-    set((s) => ({ toasts: [...s.toasts, { id, kind, message, detail }] }));
+    set((s) => ({
+      toasts: [
+        ...s.toasts.filter((t) => t.kind !== kind || t.message !== message),
+        { id, kind, message, detail },
+      ],
+    }));
 
-    if (kind !== "error") {
-      setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 4200);
-    }
+    setTimeout(
+      () => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+      kind === "error" ? ERROR_MS : NOTICE_MS,
+    );
     return id;
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

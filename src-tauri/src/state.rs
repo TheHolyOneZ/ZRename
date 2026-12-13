@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use zrename_core::metadata::LazyMetadata;
 use zrename_core::model::{FileEntry, Plan, RuleSpec};
 use zrename_core::plan::PlanOptions;
+use zrename_core::rules::RuleProblem;
 use zrename_core::scan::ScanOptions;
 
 #[derive(Default)]
@@ -16,6 +17,7 @@ pub struct Session {
     pub plan_opts: Option<PlanOptions>,
 
     pub excluded: std::collections::HashSet<usize>,
+    pub problems: Vec<RuleProblem>,
 
     view: Vec<usize>,
     view_key: String,

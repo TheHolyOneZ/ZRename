@@ -10,7 +10,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             commands::startup_args,
@@ -19,6 +18,7 @@ pub fn run() {
             commands::set_rules,
             commands::set_conflict_policy,
             commands::set_placeholder,
+            commands::check_filter,
             commands::set_scan_options,
             commands::get_rows,
             commands::set_row_excluded,
@@ -39,6 +39,7 @@ pub fn run() {
             commands::export_preset,
             commands::regex_test,
             commands::export_plan,
+            commands::save_plan,
             commands::find_dupes,
             commands::detect_fs,
             commands::watch_start,

@@ -109,6 +109,26 @@ export function parseSize(input: string): number | null | undefined {
   return Math.round(value * mult);
 }
 
+export function sizeText(bytes: number | null): string {
+  if (bytes === null) return "";
+  const units: [string, number][] = [
+    ["TB", 1024 ** 4], ["GB", 1024 ** 3], ["MB", 1024 ** 2], ["KB", 1024],
+  ];
+  const unit = bytes > 0 ? units.find(([, size]) => bytes % size === 0) : undefined;
+  return unit ? `${bytes / unit[1]}${unit[0]}` : String(bytes);
+}
+
+export function dateText(seconds: number | null): string {
+  if (seconds === null) return "";
+  const d = new Date(seconds * 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${String(d.getFullYear()).padStart(4, "0")}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+export function parseList(input: string): string[] {
+  return input.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 export function parseDate(input: string, endOfDay = false): number | null | undefined {
   const text = input.trim();
   if (text === "") return null;

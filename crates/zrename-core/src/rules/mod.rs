@@ -8,6 +8,7 @@ pub mod text;
 use crate::error::Result;
 use crate::model::{FileEntry, FsProfile, MissingToken, RuleKind, RuleSpec, Scope};
 use crate::tokens::{MetadataProvider, TokenCtx};
+use serde::Serialize;
 use std::path::PathBuf;
 
 pub struct RenameCtx<'a> {
@@ -190,6 +191,27 @@ fn compile_kind(spec: &RuleSpec) -> Result<Box<dyn CompiledRule>> {
             match_full_name,
         } => Box::new(text::CsvMap::compile(path, *match_full_name)?),
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RuleProblem {
+    pub id: String,
+    pub message: String,
+}
+
+pub fn compile_usable(specs: &[RuleSpec]) -> (Vec<Box<dyn CompiledRule>>, Vec<RuleProblem>) {
+    let mut usable = Vec::new();
+    let mut problems = Vec::new();
+    for spec in specs.iter().filter(|s| s.enabled) {
+        match compile(spec) {
+            Ok(rule) => usable.push(rule),
+            Err(e) => problems.push(RuleProblem {
+                id: spec.id.clone(),
+                message: e.reason(),
+            }),
+        }
+    }
+    (usable, problems)
 }
 
 pub fn compile_stack(specs: &[RuleSpec]) -> Result<Vec<Box<dyn CompiledRule>>> {

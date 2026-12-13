@@ -51,8 +51,16 @@ pub fn compute_targets(
     meta: &dyn MetadataProvider,
     opts: &PlanOptions,
 ) -> Result<Vec<PlanRow>> {
-    let compiled = rules::compile_stack(specs)?;
-    let ordinals = assign_all_ordinals(entries, &compiled);
+    compute_compiled(entries, &rules::compile_stack(specs)?, meta, opts)
+}
+
+pub fn compute_compiled(
+    entries: &[FileEntry],
+    compiled: &[Box<dyn CompiledRule>],
+    meta: &dyn MetadataProvider,
+    opts: &PlanOptions,
+) -> Result<Vec<PlanRow>> {
+    let ordinals = assign_all_ordinals(entries, compiled);
     let total = entries.len();
 
     entries
@@ -298,14 +306,20 @@ mod tests {
             style: CaseStyle::Snake,
         })
         .with_protect(&["[*]"]);
-        assert_eq!(names(&plan(&e, &[snake], &opts())), vec!["[Keep Me]_some_file.txt"]);
+        assert_eq!(
+            names(&plan(&e, &[snake], &opts())),
+            vec!["[Keep Me]_some_file.txt"]
+        );
 
         let e = [entry("/r/[ABC] hello WORLD.txt", 1)];
         let sentence = RuleSpec::new(RuleKind::Case {
             style: CaseStyle::Sentence,
         })
         .with_protect(&["[*]"]);
-        assert_eq!(names(&plan(&e, &[sentence], &opts())), vec!["[ABC] Hello world.txt"]);
+        assert_eq!(
+            names(&plan(&e, &[sentence], &opts())),
+            vec!["[ABC] Hello world.txt"]
+        );
     }
 
     #[test]
@@ -319,7 +333,10 @@ mod tests {
             all: true,
         })
         .with_protect(&["www.*.com"]);
-        assert_eq!(names(&plan(&e, &[replace], &opts())), vec!["www.site.com - web notes.txt"]);
+        assert_eq!(
+            names(&plan(&e, &[replace], &opts())),
+            vec!["www.site.com - web notes.txt"]
+        );
 
         let e = [entry("/r/[tag] name.txt", 1)];
         let wipe = RuleSpec::new(RuleKind::Replace {
@@ -665,6 +682,42 @@ mod tests {
             all: true,
         })];
         assert!(compute_targets(&files, &specs, &NullProvider, &opts()).is_err());
+    }
+
+    #[test]
+    fn a_broken_rule_is_reported_by_id_and_the_rest_still_run() {
+        let files = [entry("/a/a b.txt", 1)];
+        let replace = |find: &str, with: &str, regex| {
+            RuleSpec::new(RuleKind::Replace {
+                find: find.into(),
+                with: with.into(),
+                regex,
+                case_sensitive: true,
+                all: true,
+            })
+        };
+        let broken = replace("(\\d", "x", true);
+        let mut off = replace("(", "x", true);
+        off.enabled = false;
+        let missing = RuleSpec::new(RuleKind::CsvMap {
+            path: "/definitely/not/here.csv".into(),
+            match_full_name: false,
+        });
+        let specs = vec![
+            broken.clone(),
+            replace(" ", "_", false),
+            off,
+            missing.clone(),
+        ];
+
+        let (usable, problems) = rules::compile_usable(&specs);
+        let ids: Vec<&str> = problems.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, vec![broken.id.as_str(), missing.id.as_str()]);
+        assert_eq!(problems[0].message, "unclosed group");
+        assert!(problems[1].message.contains("not/here.csv"));
+
+        let rows = compute_compiled(&files, &usable, &NullProvider, &opts()).unwrap();
+        assert_eq!(rows[0].to_name(), "a_b.txt");
     }
 
     #[test]

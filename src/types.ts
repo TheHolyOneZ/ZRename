@@ -128,12 +128,21 @@ export interface Summary {
   summaryLine: string;
   applyLabel: string;
   fsName: string;
+  ruleProblems: RuleProblem[];
+}
+
+export interface RuleProblem { id: string; message: string }
+
+export interface FilterProblem {
+  field: "include_globs" | "exclude_globs" | "name_regex";
+  message: string;
 }
 
 export const emptySummary = (): Summary => ({
   total: 0, changed: 0, unchanged: 0, collisions: 0, invalid: 0,
   skipped: 0, tooLong: 0, reserved: 0, blocking: 0, canApply: false,
   summaryLine: "Nothing loaded", applyLabel: "Apply", fsName: "",
+  ruleProblems: [],
 });
 
 export type RowStatusKey =

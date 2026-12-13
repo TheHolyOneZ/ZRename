@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use zrename_core::export;
 use zrename_core::model::{DiffSpan, Plan, PlanRow, RowStatus};
+use zrename_core::rules::RuleProblem;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,10 +33,11 @@ pub struct SummaryDto {
     pub summary_line: String,
     pub apply_label: String,
     pub fs_name: String,
+    pub rule_problems: Vec<RuleProblem>,
 }
 
 impl SummaryDto {
-    pub fn of(plan: &Plan) -> Self {
+    pub fn of(plan: &Plan, problems: &[RuleProblem]) -> Self {
         let s = &plan.summary;
         Self {
             total: s.total,
@@ -47,10 +49,11 @@ impl SummaryDto {
             too_long: s.too_long,
             reserved: s.reserved,
             blocking: s.blocking(),
-            can_apply: s.can_apply(),
+            can_apply: s.can_apply() && problems.is_empty(),
             summary_line: export::summary_line(plan),
             apply_label: export::apply_label(plan),
             fs_name: plan.profile.name.clone(),
+            rule_problems: problems.to_vec(),
         }
     }
 
@@ -69,6 +72,7 @@ impl SummaryDto {
             summary_line: "Nothing loaded".into(),
             apply_label: "Apply".into(),
             fs_name: String::new(),
+            rule_problems: Vec::new(),
         }
     }
 }

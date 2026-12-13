@@ -8,7 +8,8 @@ import { usePreviewStore } from "./usePreviewStore";
 import {
   defaultScanOptions, emptySummary,
   type ApplyResult, type Capabilities, type ConflictPolicy,
-  type HistoryEntry, type RuleSpec, type ScanOptions, type ScanResult, type Summary,
+  type FilterProblem, type HistoryEntry, type MissingToken, type RuleSpec,
+  type ScanOptions, type ScanResult, type Summary,
 } from "../types";
 
 interface SessionState {
@@ -16,6 +17,7 @@ interface SessionState {
   scan: ScanResult | null;
   summary: Summary;
   scanOptions: ScanOptions;
+  filterProblem: FilterProblem | null;
   conflict: ConflictPolicy;
   presetName: string | null;
   history: HistoryEntry[];
@@ -41,20 +43,33 @@ interface SessionState {
   excludeRows: (indices: number[], excluded: boolean) => Promise<void>;
   clearExclusions: () => Promise<void>;
   setLongPaths: (enabled: boolean) => Promise<void>;
-  setMissingToken: (policy: import("../types").MissingToken) => Promise<void>;
+  setMissingToken: (policy: MissingToken) => Promise<void>;
+  setPlaceholder: (placeholder: string) => Promise<void>;
   setPresetName: (name: string | null) => void;
   dismissConfirmation: () => void;
 }
 
 let planTimer: ReturnType<typeof setTimeout> | null = null;
 let planSeq = 0;
+let filterSeq = 0;
 let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function withoutBrokenFilters(options: ScanOptions): Promise<ScanOptions> {
+  let usable = options;
+  for (let tries = 0; tries < 3; tries++) {
+    const problem = await api.checkFilter(usable);
+    if (!problem) break;
+    usable = { ...usable, [problem.field]: problem.field === "name_regex" ? null : [] };
+  }
+  return usable;
+}
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   caps: null,
   scan: null,
   summary: emptySummary(),
   scanOptions: defaultScanOptions(),
+  filterProblem: null,
   conflict: "stop",
   presetName: null,
   history: [],
@@ -72,6 +87,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       set({ caps: await api.capabilities() });
       await get().refreshHistory();
       const settings = useSettingsStore.getState();
+      await api.setPlaceholder(settings.placeholder);
+      await api.setMissingToken(settings.missingToken);
+      await api.setLongPaths(settings.longPaths);
       const args = await api.startupArgs();
       if (args.preset) {
         const match = (await api.listPresets()).find(
@@ -92,7 +110,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         return;
       }
 
-      if (settings.lastScanOptions) set({ scanOptions: settings.lastScanOptions });
+      if (settings.lastScanOptions) {
+        set({ scanOptions: await withoutBrokenFilters(settings.lastScanOptions) });
+      }
       if (settings.lastPreset && !get().presetName) set({ presetName: settings.lastPreset });
       if (settings.lastRoots.length > 0) await get().load(settings.lastRoots, false);
     } catch (e) {
@@ -104,7 +124,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     if (paths.length === 0) return;
     set({ busy: true, scanning: true, scanned: 0 });
     try {
-      const scan = await api.scanPaths(paths, get().scanOptions);
+      const { scanOptions, filterProblem } = get();
+      const options = filterProblem ? await withoutBrokenFilters(scanOptions) : scanOptions;
+      const scan = await api.scanPaths(paths, options);
       usePreviewStore.getState().reset();
       set({ scan });
 
@@ -148,14 +170,19 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setScanOptions: async (patch) => {
     const scanOptions = { ...get().scanOptions, ...patch };
     set({ scanOptions });
-    useSettingsStore.getState().set("lastScanOptions", scanOptions);
-    if (!get().scan) return;
-    set({ scanning: true, scanned: 0 });
+    const seq = ++filterSeq;
     try {
+      const filterProblem = await api.checkFilter(scanOptions);
+      if (seq !== filterSeq) return;
+      set({ filterProblem });
+      if (filterProblem) return;
+      useSettingsStore.getState().set("lastScanOptions", scanOptions);
+      if (!get().scan) return;
+      set({ scanning: true, scanned: 0 });
       const summary = await api.setScanOptions(scanOptions);
       set({ summary });
     } catch (e) {
-      toast.error("Filter is not valid", describeError(e));
+      toast.error("Could not apply the filters", describeError(e));
     } finally {
       set({ scanning: false });
     }
@@ -311,6 +338,14 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       set({ summary: await api.setMissingToken(policy) });
     } catch (e) {
       toast.error("Could not change that", describeError(e));
+    }
+  },
+
+  setPlaceholder: async (placeholder) => {
+    try {
+      set({ summary: await api.setPlaceholder(placeholder) });
+    } catch (e) {
+      toast.error("Could not change the stand-in", describeError(e));
     }
   },
 

@@ -2,8 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ApplyResult, Capabilities, DupeGroup, HistoryEntry, Preset, RegexTest,
   RowPage, RowQuery, RuleSpec, ScanOptions, ScanResult, StartupArgs, Summary,
-  UndoResult, ConflictPolicy, MissingToken,
+  UndoResult, ConflictPolicy, MissingToken, FilterProblem, Scope,
 } from "../types";
+
+export type PlanFormat = "csv" | "markdown";
 
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -28,6 +30,9 @@ export const api = {
 
   setPlaceholder: (placeholder: string) =>
     serial(() => invoke<Summary>("set_placeholder", { placeholder })),
+
+  checkFilter: (options: ScanOptions) =>
+    serial(() => invoke<FilterProblem | null>("check_filter", { options })),
 
   setScanOptions: (options: ScanOptions) =>
     serial(() => invoke<Summary>("set_scan_options", { options })),
@@ -66,15 +71,22 @@ export const api = {
   deletePreset: (name: string) => invoke<void>("delete_preset", { name }),
   importPreset: (path: string) => invoke<Preset>("import_preset", { path }),
   exportPreset: (preset: Preset, path: string) =>
-    invoke<void>("export_preset", { preset, path }),
+    invoke<string>("export_preset", { preset, path }),
 
-  regexTest: (pattern: string, sample: string, replacement: string, caseSensitive: boolean) =>
-    invoke<RegexTest>("regex_test", {
-      pattern, sample, replacement, caseSensitive,
-    }),
+  regexTest: (args: {
+    pattern: string;
+    sample: string;
+    replacement: string;
+    caseSensitive: boolean;
+    all: boolean;
+    scope: Scope;
+    isDir: boolean;
+  }) => invoke<RegexTest>("regex_test", args),
 
-  exportPlan: (format: "csv" | "markdown") =>
-    invoke<string>("export_plan", { format }),
+  exportPlan: (format: PlanFormat) => invoke<string>("export_plan", { format }),
+
+  savePlan: (format: PlanFormat, path: string) =>
+    invoke<string>("save_plan", { format, path }),
 
   findDupes: () => invoke<DupeGroup[]>("find_dupes"),
 

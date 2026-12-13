@@ -1,4 +1,4 @@
-import type { RuleKind, RuleName, RuleSpec, Scope } from "../types";
+import type { RuleKind, RuleName, RuleProblem, RuleSpec, Scope } from "../types";
 
 export const RULE_LABELS: Record<RuleName, string> = {
   replace: "Find & Replace",
@@ -196,6 +196,15 @@ export function isConfigured(rule: RuleSpec): boolean {
     default:
       return true;
   }
+}
+
+export function describeProblems(rules: RuleSpec[], problems: RuleProblem[]): string {
+  if (problems.length === 0) return "";
+  const at = rules.findIndex((r) => r.id === problems[0].id);
+  const which = at < 0 ? "A rule" : `Rule ${at + 1}, “${ruleTitle(rules[at])}”,`;
+  const rest = problems.length - 1;
+  const others = rest > 0 ? ` ${rest} more rule${rest === 1 ? " has" : "s have"} a problem too.` : "";
+  return `${which} cannot run: ${problems[0].message}.${others}`;
 }
 
 export function scopeLabel(scope: Scope): string {

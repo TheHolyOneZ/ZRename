@@ -6,7 +6,7 @@ import { Select, TextField, Toggle } from "./ui";
 
 export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useSettingsStore();
-  const { caps, setScanOptions, scanOptions, setLongPaths, setMissingToken } = useSessionStore();
+  const { caps, setScanOptions, scanOptions, setLongPaths, setMissingToken, setPlaceholder } = useSessionStore();
   const longPaths = s.longPaths;
   const setLongPathsSetting = s.set;
 
@@ -98,7 +98,10 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
               width={90}
               ariaLabel="Stand-in for an unresolved token"
               value={s.placeholder}
-              onChange={(v) => s.set("placeholder", v)}
+              onChange={(v) => {
+                s.set("placeholder", v);
+                setPlaceholder(v);
+              }}
             />
           </label>
           <p className="text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
