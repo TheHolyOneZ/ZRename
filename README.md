@@ -14,7 +14,7 @@ reboot*.
 [![Licence GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
 [![Linux and Windows](https://img.shields.io/badge/Linux%20%7C%20Windows-20262E?style=for-the-badge&logo=linux&logoColor=F59E0B)](#install)
 [![Rust and Tauri](https://img.shields.io/badge/Rust%20%2B%20Tauri%20v2-20262E?style=for-the-badge&logo=rust&logoColor=F59E0B)](https://v2.tauri.app)
-[![298 tests](https://img.shields.io/badge/298%20tests-passing-34D399?style=for-the-badge)](#tests)
+[![318 tests](https://img.shields.io/badge/318%20tests-passing-34D399?style=for-the-badge)](#tests)
 
 **[zsync.eu/zrename](https://zsync.eu/zrename/)** — homepage and downloads
 
@@ -139,7 +139,7 @@ file you edited since the rename is **reported, never overwritten**.
 > Windows filesystem rules are stored as **data, not `#[cfg]` blocks**. An
 > `FsProfile` value describes case folding, illegal characters, reserved device
 > names and length limits, so the NTFS and FAT32 rule sets are exercised by unit
-> tests on *any* machine — and re-run against real NTFS on a Windows CI runner.
+> tests on *any* machine.
 
 ---
 
@@ -165,7 +165,8 @@ collisions and for **nothing else** in the app.
 <img src="docs/screenshots/rules.png" alt="The rule editor showing a regular expression find and replace, with a live tester reporting a match, the captured group, and the resulting filename" />
 
 The editor tests your pattern against the row you have selected and shows the
-capture groups and the final result as you type. Rules toggle off without being
+capture groups and the final result as you type. A pattern that is not finished
+yet gets one short reason under the field, and Apply waits until it is fixed. Rules toggle off without being
 deleted.
 
 </td>
@@ -281,7 +282,7 @@ choosing *Rename* from the card menu; the rule type stays visible beside it.
 - Collisions sorted to the top
 - Draggable, persisted column widths
 - Comfortable or compact row height
-- Drag the table out as CSV, or write it with **Dry run**
+- Drag the table out as CSV, or save it as CSV or Markdown with **Dry run**
 
 </td><td valign="top" width="33%">
 
@@ -585,13 +586,10 @@ src/                   React 19 frontend
 ### Tests
 
 ```sh
-cargo test --workspace   # 264: rules, token parsing, filesystem profiles, cycle
+cargo test --workspace   # 273: rules, token parsing, filesystem profiles, cycle
                          # detection, journal round-trips, real renames on disk
-pnpm test                # 34: diff rendering, size parsing, rule summaries and names
+pnpm test                # 45: diff rendering, size parsing, rule summaries, filters
 ```
-
-The Windows job in CI runs the same suite on a `windows-latest` runner, so NTFS
-behaviour is checked against real NTFS rather than only simulated.
 
 ---
 

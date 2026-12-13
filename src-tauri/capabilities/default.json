@@ -17,7 +17,6 @@
     "dialog:default",
     "dialog:allow-open",
     "dialog:allow-save",
-    "fs:default",
     "shell:allow-open",
     "opener:default",
     "opener:allow-reveal-item-in-dir"

@@ -6,6 +6,7 @@ import {
   MAX_LABEL, RULE_LABELS, cleanLabel, isConfigured, ruleTitle, scopeLabel, summariseRule,
 } from "../lib/rules";
 import { useRuleStore } from "../store/useRuleStore";
+import { useSessionStore } from "../store/useSessionStore";
 import type { RuleSpec } from "../types";
 import { Checkbox, Popover } from "./ui";
 
@@ -35,6 +36,9 @@ export function RuleCard({ rule, position, count, selected }: Props) {
     return () => window.removeEventListener("zrename:rename-rule", start);
   }, [rule.id]);
 
+  const problem = useSessionStore(
+    (s) => s.summary.ruleProblems.find((p) => p.id === rule.id)?.message,
+  );
   const configured = isConfigured(rule);
   const title = ruleTitle(rule);
   const typeLabel = RULE_LABELS[rule.kind];
@@ -112,6 +116,16 @@ export function RuleCard({ rule, position, count, selected }: Props) {
                 {typeLabel}
               </span>
             )}
+          </span>
+        )}
+
+        {configured && problem && rule.enabled && (
+          <span
+            className="chip shrink-0"
+            style={{ color: "var(--warn)", borderColor: "var(--warn)" }}
+            title={problem}
+          >
+            fix
           </span>
         )}
 

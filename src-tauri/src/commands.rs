@@ -1,14 +1,15 @@
 use crate::dto::*;
 use crate::state::AppState;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::State;
+use zrename_core::error::regex_reason;
 use zrename_core::execute::{execute, ConflictPolicy, ExecuteOptions};
 use zrename_core::journal::{self, Journal, UndoOptions};
-use zrename_core::model::{FsProfile, RuleSpec};
+use zrename_core::model::{FileEntry, FsProfile, RuleSpec, Scope};
 use zrename_core::plan::{self, build_plan, PlanOptions};
 use zrename_core::presets::{self, Preset};
-use zrename_core::scan::{scan, scan_with_progress, ScanOptions};
-use zrename_core::{dupes, export};
+use zrename_core::scan::{check_options, scan, scan_with_progress, FilterProblem, ScanOptions};
+use zrename_core::{dupes, export, rules};
 
 type Res<T> = Result<T, String>;
 
@@ -29,10 +30,23 @@ fn progress_to(app: &tauri::AppHandle) -> impl FnMut(usize) + '_ {
 
 #[tauri::command]
 pub fn startup_args() -> StartupArgs {
-    parse_args(std::env::args().skip(1).collect())
+    parse_args(std::env::args().skip(1).collect(), &started_in())
 }
 
-pub fn parse_args(args: Vec<String>) -> StartupArgs {
+fn started_in() -> PathBuf {
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    let inside_appimage = match (std::env::current_exe(), var("APPDIR")) {
+        (Ok(exe), Some(dir)) => exe.starts_with(dir),
+        _ => false,
+    };
+    inside_appimage
+        .then(|| var("OWD"))
+        .flatten()
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_default()
+}
+
+pub fn parse_args(args: Vec<String>, started_in: &Path) -> StartupArgs {
     let mut out = StartupArgs::default();
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
@@ -42,8 +56,13 @@ pub fn parse_args(args: Vec<String>) -> StartupArgs {
                 out.preset = Some(a["--preset=".len()..].to_string())
             }
             _ if a.starts_with('-') => {}
-            _ if std::path::Path::new(&a).exists() => out.paths.push(a),
-            _ => {}
+            _ => {
+                let path = started_in.join(&a);
+                if path.exists() {
+                    let path = std::path::absolute(&path).unwrap_or(path);
+                    out.paths.push(path.to_string_lossy().into_owned());
+                }
+            }
         }
     }
     out
@@ -95,11 +114,8 @@ pub fn scan_paths(
     s.entries = entries;
     s.scan_opts = options;
     s.plan_opts = Some(PlanOptions {
-        conflict: s.options().conflict,
-        ..PlanOptions {
-            profile,
-            ..PlanOptions::default()
-        }
+        profile,
+        ..s.options()
     });
     s.plan = None;
     s.excluded.clear();
@@ -136,6 +152,8 @@ fn replan(
     s: &mut crate::state::Session,
     meta: &zrename_core::metadata::LazyMetadata,
 ) -> Res<SummaryDto> {
+    let (usable, problems) = rules::compile_usable(&s.rules);
+    s.problems = problems;
     if s.entries.is_empty() {
         s.plan = None;
         s.invalidate_view();
@@ -143,7 +161,7 @@ fn replan(
     }
     let opts = s.options();
 
-    let mut rows = plan::compute_targets(&s.entries, &s.rules, meta, &opts).map_err(err)?;
+    let mut rows = plan::compute_compiled(&s.entries, &usable, meta, &opts).map_err(err)?;
     for row in rows.iter_mut() {
         if s.excluded.contains(&row.index) {
             row.status = zrename_core::RowStatus::Skipped {
@@ -155,7 +173,7 @@ fn replan(
     let existing = plan::gather_existing(&rows, &opts.profile);
     let plan = plan::finish_plan(rows, &existing, &opts);
 
-    let dto = SummaryDto::of(&plan);
+    let dto = SummaryDto::of(&plan, &s.problems);
     s.plan = Some(plan);
     s.invalidate_view();
     Ok(dto)
@@ -246,6 +264,13 @@ pub fn get_rows(state: State<AppState>, query: RowQuery) -> Res<RowPage> {
     Ok(RowPage { rows, total })
 }
 
+fn refuse_broken_rules(problems: &[rules::RuleProblem]) -> Res<()> {
+    match problems.first() {
+        Some(p) => Err(format!("one of the rules is not valid: {}", p.message)),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command(async)]
 pub fn rescan(app: tauri::AppHandle, state: State<AppState>) -> Res<SummaryDto> {
     let (roots, opts) = {
@@ -265,11 +290,19 @@ pub fn rescan(app: tauri::AppHandle, state: State<AppState>) -> Res<SummaryDto> 
 }
 
 #[tauri::command(async)]
+pub fn check_filter(options: ScanOptions) -> Option<FilterProblem> {
+    check_options(&options)
+}
+
+#[tauri::command(async)]
 pub fn set_scan_options(
     app: tauri::AppHandle,
     state: State<AppState>,
     options: ScanOptions,
 ) -> Res<SummaryDto> {
+    if let Some(problem) = check_options(&options) {
+        return Err(problem.message);
+    }
     let roots = {
         let mut s = state.session.lock().map_err(err)?;
         s.scan_opts = options.clone();
@@ -310,6 +343,7 @@ pub async fn apply(
         let Some(plan) = &s.plan else {
             return Err("nothing to apply".into());
         };
+        refuse_broken_rules(&s.problems)?;
         if !plan.summary.can_apply() {
             return Err(format!(
                 "{} row(s) still need attention",
@@ -481,8 +515,23 @@ pub fn import_preset(path: String) -> Res<Preset> {
 }
 
 #[tauri::command(async)]
-pub fn export_preset(preset: Preset, path: String) -> Res<()> {
-    std::fs::write(&path, preset.to_toml().map_err(err)?).map_err(err)
+pub fn export_preset(preset: Preset, path: String) -> Res<String> {
+    write_chosen(&path, "toml", &preset.to_toml().map_err(err)?)
+}
+
+fn write_chosen(path: &str, extension: &str, contents: &str) -> Res<String> {
+    let mut target = PathBuf::from(path);
+    if target.extension().is_none() {
+        target.set_extension(extension);
+        if target.exists() {
+            return Err(format!(
+                "{} already exists. Choose that file to replace it, or use another name.",
+                target.display()
+            ));
+        }
+    }
+    std::fs::write(&target, contents).map_err(|e| format!("{}: {e}", target.display()))?;
+    Ok(target.to_string_lossy().into_owned())
 }
 
 #[tauri::command(async)]
@@ -491,6 +540,9 @@ pub fn regex_test(
     sample: String,
     replacement: String,
     case_sensitive: bool,
+    all: bool,
+    scope: Scope,
+    is_dir: bool,
 ) -> Res<RegexTest> {
     let source = if case_sensitive {
         pattern.clone()
@@ -502,7 +554,7 @@ pub fn regex_test(
         Err(e) => {
             return Ok(RegexTest {
                 valid: false,
-                error: Some(first_line(&e.to_string())),
+                error: Some(regex_reason(&e)),
                 matched: false,
                 groups: Vec::new(),
                 preview: None,
@@ -510,7 +562,33 @@ pub fn regex_test(
         }
     };
 
-    let caps = re.captures(&sample);
+    let (stem, ext) = if is_dir {
+        (sample.clone(), None)
+    } else {
+        FileEntry::split_name(&sample)
+    };
+    let ext = ext.unwrap_or_default();
+    let rewrite = |text: &str, wanted: bool| {
+        if !wanted {
+            text.to_string()
+        } else if all {
+            re.replace_all(text, replacement.as_str()).into_owned()
+        } else {
+            re.replace(text, replacement.as_str()).into_owned()
+        }
+    };
+    let new_ext = rewrite(&ext, scope.ext && !ext.is_empty());
+    let preview = FileEntry::join_name(&rewrite(&stem, scope.stem), Some(&new_ext));
+
+    let caps = scope
+        .stem
+        .then(|| re.captures(&stem))
+        .flatten()
+        .or_else(|| {
+            (scope.ext && !ext.is_empty())
+                .then(|| re.captures(&ext))
+                .flatten()
+        });
     let groups = caps
         .as_ref()
         .map(|c| {
@@ -526,25 +604,32 @@ pub fn regex_test(
         error: None,
         matched: caps.is_some(),
         groups,
-        preview: Some(re.replace_all(&sample, replacement.as_str()).into_owned()),
+        preview: Some(preview),
     })
-}
-
-fn first_line(s: &str) -> String {
-    s.lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or(s)
-        .trim()
-        .to_string()
 }
 
 #[tauri::command(async)]
 pub fn export_plan(state: State<AppState>, format: String) -> Res<String> {
     let s = state.session.lock().map_err(err)?;
+    render_plan(&s, &format)
+}
+
+#[tauri::command(async)]
+pub fn save_plan(state: State<AppState>, format: String, path: String) -> Res<String> {
+    let contents = {
+        let s = state.session.lock().map_err(err)?;
+        render_plan(&s, &format)?
+    };
+    let extension = if format == "csv" { "csv" } else { "md" };
+    write_chosen(&path, extension, &contents)
+}
+
+fn render_plan(s: &crate::state::Session, format: &str) -> Res<String> {
     let Some(plan) = &s.plan else {
         return Err("nothing planned yet".into());
     };
-    match format.as_str() {
+    refuse_broken_rules(&s.problems)?;
+    match format {
         "csv" => export::to_csv(plan).map_err(err),
         "markdown" | "md" => Ok(export::to_markdown(plan)),
         other => Err(format!("unknown export format `{other}`")),
@@ -586,7 +671,117 @@ mod tests {
     use super::*;
 
     fn args(v: &[&str]) -> StartupArgs {
-        parse_args(v.iter().map(|s| s.to_string()).collect())
+        parse_args(v.iter().map(|s| s.to_string()).collect(), Path::new("/"))
+    }
+
+    fn try_regex(pattern: &str, sample: &str, with: &str, case_sensitive: bool) -> RegexTest {
+        regex_test(
+            pattern.into(),
+            sample.into(),
+            with.into(),
+            case_sensitive,
+            true,
+            Scope::default(),
+            false,
+        )
+        .unwrap()
+    }
+
+    fn session_with(rules: Vec<RuleSpec>) -> crate::state::Session {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a b.txt"), "x").unwrap();
+        let mut s = crate::state::Session::default();
+        s.entries = scan(&[dir.path().to_path_buf()], &ScanOptions::default()).unwrap();
+        s.rules = rules;
+        s
+    }
+
+    fn replace(find: &str, with: &str, regex: bool) -> RuleSpec {
+        RuleSpec::new(zrename_core::RuleKind::Replace {
+            find: find.into(),
+            with: with.into(),
+            regex,
+            case_sensitive: false,
+            all: true,
+        })
+    }
+
+    #[test]
+    fn a_half_typed_regex_is_reported_and_blocks_apply_without_failing() {
+        let meta = zrename_core::metadata::LazyMetadata::new();
+        let mut s = session_with(vec![replace(" ", "_", false), replace("(\\d", "x", true)]);
+
+        let dto = replan(&mut s, &meta).unwrap();
+        assert_eq!(dto.rule_problems.len(), 1);
+        assert_eq!(dto.rule_problems[0].id, s.rules[1].id);
+        assert_eq!(dto.rule_problems[0].message, "unclosed group");
+        assert_eq!(dto.changed, 1, "the other rule still shows its result");
+        assert!(!dto.can_apply);
+        assert!(render_plan(&s, "csv").is_err());
+
+        s.rules[1] = replace("(\\d)", "x", true);
+        let dto = replan(&mut s, &meta).unwrap();
+        assert!(dto.rule_problems.is_empty());
+        assert!(dto.can_apply);
+        assert!(render_plan(&s, "csv").unwrap().contains("a_b.txt"));
+        assert!(render_plan(&s, "markdown")
+            .unwrap()
+            .starts_with("# ZRename plan"));
+    }
+
+    #[test]
+    fn a_saved_file_gets_the_extension_when_none_was_typed() {
+        let dir = tempfile::tempdir().unwrap();
+        let bare = dir.path().join("plan").to_string_lossy().into_owned();
+
+        let written = write_chosen(&bare, "md", "one").unwrap();
+        assert_eq!(written, format!("{bare}.md"));
+        assert_eq!(std::fs::read_to_string(&written).unwrap(), "one");
+
+        let refused = write_chosen(&bare, "md", "two").unwrap_err();
+        assert!(refused.contains("already exists"));
+        assert_eq!(std::fs::read_to_string(&written).unwrap(), "one");
+
+        assert_eq!(write_chosen(&written, "md", "three").unwrap(), written);
+        assert_eq!(std::fs::read_to_string(&written).unwrap(), "three");
+    }
+
+    #[test]
+    fn a_relative_path_is_read_from_where_the_app_was_started() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("photos")).unwrap();
+        let a = parse_args(vec!["./photos".into(), "nowhere".into()], dir.path());
+        assert_eq!(
+            a.paths,
+            vec![dir.path().join("photos").to_string_lossy().into_owned()]
+        );
+    }
+
+    #[test]
+    fn the_tester_sees_the_same_part_of_the_name_as_the_rule() {
+        let r = try_regex("(\\d+)$", "IMG_4821.JPG", "x", true);
+        assert!(
+            r.matched,
+            "the extension is not part of the name by default"
+        );
+        assert_eq!(r.preview.unwrap(), "IMG_x.JPG");
+
+        let run = |pattern: &str, all, scope| {
+            regex_test(
+                pattern.into(),
+                "a_a.txt".into(),
+                "b".into(),
+                true,
+                all,
+                scope,
+                false,
+            )
+            .unwrap()
+        };
+        assert_eq!(run("a", false, Scope::STEM).preview.unwrap(), "b_a.txt");
+        assert_eq!(run("a", true, Scope::STEM).preview.unwrap(), "b_b.txt");
+        assert_eq!(run("^txt$", true, Scope::EXT).preview.unwrap(), "a_a.b");
+        assert!(!run("^txt$", true, Scope::STEM).matched);
     }
 
     #[test]
@@ -626,13 +821,7 @@ mod tests {
 
     #[test]
     fn a_valid_pattern_reports_its_capture_groups() {
-        let r = regex_test(
-            "^IMG_(\\d+)".into(),
-            "IMG_4821.JPG".into(),
-            "shot-$1".into(),
-            true,
-        )
-        .unwrap();
+        let r = try_regex("^IMG_(\\d+)", "IMG_4821.JPG", "shot-$1", true);
         assert!(r.valid);
         assert!(r.matched);
         assert_eq!(r.groups, vec!["4821".to_string()]);
@@ -641,24 +830,24 @@ mod tests {
 
     #[test]
     fn an_invalid_pattern_reports_one_readable_line() {
-        let r = regex_test("(unclosed".into(), "x".into(), String::new(), true).unwrap();
+        let r = try_regex("(unclosed", "x", "", true);
         assert!(!r.valid);
         let e = r.error.unwrap();
-        assert!(!e.is_empty());
+        assert_eq!(e, "unclosed group");
         assert!(!e.contains('\n'), "the editor has one line of room: {e}");
     }
 
     #[test]
     fn case_sensitivity_is_honoured() {
-        let sensitive = regex_test("img".into(), "IMG_1".into(), String::new(), true).unwrap();
+        let sensitive = try_regex("img", "IMG_1", "", true);
         assert!(!sensitive.matched);
-        let insensitive = regex_test("img".into(), "IMG_1".into(), String::new(), false).unwrap();
+        let insensitive = try_regex("img", "IMG_1", "", false);
         assert!(insensitive.matched);
     }
 
     #[test]
     fn a_pattern_that_does_not_match_is_still_valid() {
-        let r = regex_test("^nope".into(), "IMG_1".into(), "x".into(), true).unwrap();
+        let r = try_regex("^nope", "IMG_1", "x", true);
         assert!(r.valid);
         assert!(!r.matched);
         assert!(r.groups.is_empty());
@@ -735,7 +924,8 @@ fn apply_to_arrivals(
         return Ok(None);
     }
 
-    let plan = build_plan(&entries, &rules, &state.meta, &opts).map_err(err)?;
+    let plan = build_plan(&entries, &rules, &state.meta, &opts)
+        .map_err(|e| format!("one of the rules is not valid: {}", e.reason()))?;
     if !plan.summary.can_apply() {
         return Err(format!(
             "{} new file(s) were left alone: {}",

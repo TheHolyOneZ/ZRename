@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cleanLabel, defaultRule, isConfigured, MAX_LABEL, RULE_ORDER, ruleTitle, scopeLabel, summariseRule,
+  cleanLabel, defaultRule, describeProblems, isConfigured, MAX_LABEL, RULE_ORDER, ruleTitle, scopeLabel, summariseRule,
 } from "./rules";
 import type { RuleSpec } from "../types";
 
@@ -126,5 +126,23 @@ describe("rule names", () => {
     expect(cleanLabel("  Clean up   episode titles \n")).toBe("Clean up episode titles");
     expect(cleanLabel("   ")).toBeUndefined();
     expect(cleanLabel("x".repeat(200))).toHaveLength(MAX_LABEL);
+  });
+});
+
+describe("describeProblems", () => {
+  const rules = [defaultRule("trim"), { ...defaultRule("replace"), label: "Episode numbers" } as RuleSpec];
+
+  it("names the rule, where it is and what is wrong", () => {
+    expect(describeProblems(rules, [])).toBe("");
+    expect(describeProblems(rules, [{ id: rules[1].id, message: "unclosed group" }])).toBe(
+      "Rule 2, “Episode numbers”, cannot run: unclosed group.",
+    );
+  });
+
+  it("counts the others and survives a rule that was just deleted", () => {
+    const problems = [{ id: "gone", message: "unclosed group" }, { id: rules[0].id, message: "x" }];
+    expect(describeProblems(rules, problems)).toBe(
+      "A rule cannot run: unclosed group. 1 more rule has a problem too.",
+    );
   });
 });

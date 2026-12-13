@@ -35,10 +35,63 @@ pub struct ScanOptions {
     pub min_size: Option<u64>,
     #[serde(default)]
     pub max_size: Option<u64>,
-    #[serde(default)]
+    #[serde(default, with = "unix_seconds")]
     pub modified_after: Option<SystemTime>,
-    #[serde(default)]
+    #[serde(default, with = "unix_seconds")]
     pub modified_before: Option<SystemTime>,
+}
+
+mod unix_seconds {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Moment {
+        Seconds(i64),
+        Full(SystemTime),
+    }
+
+    pub fn serialize<S: Serializer>(t: &Option<SystemTime>, s: S) -> Result<S::Ok, S::Error> {
+        t.map(|t| match t.duration_since(UNIX_EPOCH) {
+            Ok(d) => d.as_secs() as i64,
+            Err(e) => -(e.duration().as_secs() as i64),
+        })
+        .serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<SystemTime>, D::Error> {
+        Ok(Option::<Moment>::deserialize(d)?.and_then(|m| match m {
+            Moment::Full(t) => Some(t),
+            Moment::Seconds(n) if n < 0 => {
+                UNIX_EPOCH.checked_sub(Duration::from_secs(n.unsigned_abs()))
+            }
+            Moment::Seconds(n) => UNIX_EPOCH.checked_add(Duration::from_secs(n as u64)),
+        }))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FilterProblem {
+    pub field: &'static str,
+    pub message: String,
+}
+
+pub fn check_options(o: &ScanOptions) -> Option<FilterProblem> {
+    let problem = |field, e: crate::error::CoreError| FilterProblem {
+        field,
+        message: e.reason(),
+    };
+    if let Err(e) = build_globs(&o.include_globs) {
+        return Some(problem("include_globs", e));
+    }
+    if let Err(e) = build_globs(&o.exclude_globs) {
+        return Some(problem("exclude_globs", e));
+    }
+    if let Err(e) = Regex::new(o.name_regex.as_deref().unwrap_or("")) {
+        return Some(problem("name_regex", e.into()));
+    }
+    None
 }
 
 fn yes() -> bool {
@@ -293,6 +346,60 @@ mod tests {
 
     fn filter(o: ScanOptions) -> Filter {
         Filter::compile(&o).unwrap()
+    }
+
+    #[test]
+    fn date_limits_arrive_from_the_window_as_plain_seconds() {
+        let o: ScanOptions =
+            serde_json::from_str(r#"{"modified_after": 500, "modified_before": 1500}"#).unwrap();
+        let at = |secs| Some(SystemTime::UNIX_EPOCH + Duration::from_secs(secs));
+        assert_eq!(o.modified_after, at(500));
+        assert_eq!(o.modified_before, at(1500));
+        assert!(filter(o.clone()).matches(&e("a.txt", false, 10)));
+
+        let back = serde_json::to_value(&o).unwrap();
+        assert_eq!(back["modified_after"], 500);
+
+        let old: ScanOptions = serde_json::from_str(
+            r#"{"modified_after": {"secs_since_epoch": 500, "nanos_since_epoch": 0}}"#,
+        )
+        .unwrap();
+        assert_eq!(old.modified_after, at(500));
+
+        let early: ScanOptions = serde_json::from_str(r#"{"modified_after": -86400}"#).unwrap();
+        assert_eq!(
+            serde_json::to_value(&early).unwrap()["modified_after"],
+            -86400
+        );
+        assert!(toml::to_string(&o)
+            .unwrap()
+            .contains("modified_after = 500"));
+        assert!(!toml::to_string(&ScanOptions::default())
+            .unwrap()
+            .contains("modified_after"));
+    }
+
+    #[test]
+    fn a_half_typed_filter_names_the_field_that_is_wrong() {
+        assert_eq!(check_options(&ScanOptions::default()), None);
+
+        let p = check_options(&ScanOptions {
+            name_regex: Some("^(S".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            (p.field, p.message.as_str()),
+            ("name_regex", "unclosed group")
+        );
+
+        let p = check_options(&ScanOptions {
+            exclude_globs: vec!["[ab".into()],
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(p.field, "exclude_globs");
+        assert!(!p.message.is_empty());
     }
 
     #[test]

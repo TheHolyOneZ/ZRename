@@ -1,26 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { parseDate, parseSize } from "../lib/format";
+import { dateText, parseDate, parseList, parseSize, sizeText } from "../lib/format";
 import { useSessionStore } from "../store/useSessionStore";
+import type { FilterProblem } from "../types";
 import { Checkbox, Select, TextField } from "./ui";
 
 export function FilterPanel() {
-  const { scanOptions, setScanOptions, conflict, setConflict } = useSessionStore();
+  const { scanOptions, setScanOptions, filterProblem, conflict, setConflict } = useSessionStore();
   const [open, setOpen] = useState(true);
-  const [more, setMore] = useState(false);
+  const [wantMore, setMore] = useState(
+    () =>
+      scanOptions.include_globs.length > 0 ||
+      [
+        scanOptions.name_regex, scanOptions.min_size, scanOptions.max_size,
+        scanOptions.modified_after, scanOptions.modified_before,
+      ].some((v) => v !== null),
+  );
+  const wrong = (field: FilterProblem["field"]) =>
+    filterProblem?.field === field ? filterProblem.message : undefined;
+  const more = wantMore || !!wrong("include_globs") || !!wrong("name_regex");
 
-  const [minText, setMinText] = useState("");
-  const [maxText, setMaxText] = useState("");
-  const [afterText, setAfterText] = useState("");
-  const [beforeText, setBeforeText] = useState("");
-
-  const list = (v: string[]) => v.join(", ");
-  const parse = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
+  const [minText, setMinText] = useDraft(scanOptions.min_size, parseSize, sizeText);
+  const [maxText, setMaxText] = useDraft(scanOptions.max_size, parseSize, sizeText);
+  const [afterText, setAfterText] = useDraft(scanOptions.modified_after, parseDate, dateText);
+  const [beforeText, setBeforeText] = useDraft(scanOptions.modified_before, endOfDay, dateText);
 
   const minSize = parseSize(minText);
   const maxSize = parseSize(maxText);
   const after = parseDate(afterText);
-  const before = parseDate(beforeText, true);
+  const before = endOfDay(beforeText);
 
   const active =
     scanOptions.extensions.length +
@@ -47,20 +55,19 @@ export function FilterPanel() {
       {open && (
         <div className="px-3 pb-3 flex flex-col gap-2">
           <Field label="Extensions">
-            <TextField
-              mono
+            <ListField
               placeholder="jpg, png, pdf"
-              value={list(scanOptions.extensions)}
-              onChange={(v) => setScanOptions({ extensions: parse(v) })}
+              value={scanOptions.extensions}
+              onChange={(extensions) => setScanOptions({ extensions })}
             />
           </Field>
 
-          <Field label="Exclude">
-            <TextField
-              mono
+          <Field label="Exclude" problem={wrong("exclude_globs")}>
+            <ListField
               placeholder="*.tmp, .git/*"
-              value={list(scanOptions.exclude_globs)}
-              onChange={(v) => setScanOptions({ exclude_globs: parse(v) })}
+              value={scanOptions.exclude_globs}
+              invalid={!!wrong("exclude_globs")}
+              onChange={(exclude_globs) => setScanOptions({ exclude_globs })}
             />
           </Field>
 
@@ -89,7 +96,7 @@ export function FilterPanel() {
           <button
             className="flex items-center gap-1 text-[11px] mt-0.5 self-start"
             style={{ color: "var(--text-3)" }}
-            onClick={() => setMore((v) => !v)}
+            onClick={() => setMore(!more)}
           >
             {more ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
             {more ? "Fewer filters" : "More filters"}
@@ -98,19 +105,20 @@ export function FilterPanel() {
           {more && (
             <div className="flex flex-col gap-2 pl-1" style={{ borderLeft: "1px solid var(--border)" }}>
               <div className="pl-2 flex flex-col gap-2">
-                <Field label="Only these (glob)">
-                  <TextField
-                    mono
+                <Field label="Only these (glob)" problem={wrong("include_globs")}>
+                  <ListField
                     placeholder="IMG_*, DSC_*"
-                    value={list(scanOptions.include_globs)}
-                    onChange={(v) => setScanOptions({ include_globs: parse(v) })}
+                    value={scanOptions.include_globs}
+                    invalid={!!wrong("include_globs")}
+                    onChange={(include_globs) => setScanOptions({ include_globs })}
                   />
                 </Field>
 
-                <Field label="Name matches (regex)">
+                <Field label="Name matches (regex)" problem={wrong("name_regex")}>
                   <TextField
                     mono
-                    placeholder="^S\\d{2}E\\d{2}"
+                    invalid={!!wrong("name_regex")}
+                    placeholder={"^S\\d{2}E\\d{2}"}
                     value={scanOptions.name_regex ?? ""}
                     onChange={(v) => setScanOptions({ name_regex: v === "" ? null : v })}
                   />
@@ -165,7 +173,7 @@ export function FilterPanel() {
                       value={beforeText}
                       onChange={(v) => {
                         setBeforeText(v);
-                        const n = parseDate(v, true);
+                        const n = endOfDay(v);
                         if (n !== undefined) setScanOptions({ modified_before: n });
                       }}
                     />
@@ -202,11 +210,60 @@ export function FilterPanel() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+const endOfDay = (text: string) => parseDate(text, true);
+
+function useDraft<T>(
+  value: T,
+  parse: (text: string) => T | undefined,
+  show: (value: T) => string,
+): [string, (text: string) => void] {
+  const shown = show(value);
+  const [text, setText] = useState(shown);
+
+  useEffect(() => {
+    const typed = parse(text);
+    if (typed === undefined || show(typed) !== shown) setText(shown);
+  }, [shown]);
+
+  return [text, setText];
+}
+
+function ListField({
+  value, onChange, placeholder, invalid,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  placeholder: string;
+  invalid?: boolean;
+}) {
+  const [text, setText] = useDraft(value, parseList, (v) => v.join(", "));
+  return (
+    <TextField
+      mono
+      placeholder={placeholder}
+      invalid={invalid}
+      value={text}
+      onChange={(v) => {
+        setText(v);
+        const next = parseList(v);
+        if (next.join() !== value.join()) onChange(next);
+      }}
+    />
+  );
+}
+
+function Field({
+  label, problem, children,
+}: { label: string; problem?: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1 min-w-0 flex-1">
       <span className="text-[10.5px]" style={{ color: "var(--text-3)" }}>{label}</span>
       {children}
+      {problem && (
+        <span className="text-[10.5px] leading-snug" style={{ color: "var(--collision)" }}>
+          Not valid yet: {problem}
+        </span>
+      )}
     </label>
   );
 }

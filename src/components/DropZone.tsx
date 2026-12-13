@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Inbox } from "lucide-react";
+import { inHome } from "../lib/home";
 import { useSessionStore } from "../store/useSessionStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 
@@ -8,7 +9,7 @@ export function DropZone() {
   const recent = useSettingsStore((s) => s.recentFolders);
 
   async function choose(directory: boolean) {
-    const picked = await open({ multiple: true, directory, defaultPath: recent[0] });
+    const picked = await open({ multiple: true, directory, defaultPath: recent[0] ?? (await inHome()) });
     if (!picked) return;
     await load(Array.isArray(picked) ? picked : [picked]);
   }

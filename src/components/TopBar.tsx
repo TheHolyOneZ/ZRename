@@ -1,9 +1,9 @@
-import { open } from "@tauri-apps/plugin-dialog";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, Clock, Command, FolderOpen, RefreshCw, Save, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, describeError } from "../lib/tauri";
 import { formatCount, middleEllipsis } from "../lib/format";
+import { inHome } from "../lib/home";
 import { useRuleStore } from "../store/useRuleStore";
 import { useSessionStore } from "../store/useSessionStore";
 import { useSettingsStore } from "../store/useSettingsStore";
@@ -14,7 +14,7 @@ import { CheckIcon, Popover } from "./ui";
 import { PromptDialog } from "./PromptDialog";
 
 export function TopBar({ onPalette }: { onPalette: () => void }) {
-  const { scan, summary, presetName, setPresetName, load, rescan, busy, setScanOptions, closeFolder } =
+  const { scan, summary, planning, presetName, setPresetName, load, rescan, busy, setScanOptions, closeFolder } =
     useSessionStore();
   const { rules, setRules } = useRuleStore();
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -41,7 +41,7 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
     const picked = await open({
       multiple: true,
       directory: true,
-      defaultPath: scan?.roots[0] ?? recent[0],
+      defaultPath: scan?.roots[0] ?? recent[0] ?? (await inHome()),
     });
     if (!picked) return;
     await load(Array.isArray(picked) ? picked : [picked]);
@@ -76,6 +76,7 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
   }
 
   const root = scan?.roots[0] ?? "";
+  const count = planning ? summary.total || (scan?.total ?? 0) : summary.total;
 
   return (
     <div
@@ -138,7 +139,7 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
 
       {scan && (
         <span className="text-[11.5px] tabular-nums shrink-0" style={{ color: "var(--text-3)" }}>
-          {formatCount(summary.total || scan.total)} file{(summary.total || scan.total) === 1 ? "" : "s"}
+          {formatCount(count)} file{count === 1 ? "" : "s"}
           {scan.folders > 0 && ` · ${formatCount(scan.folders)} folder${scan.folders === 1 ? "" : "s"}`}
         </span>
       )}
@@ -212,7 +213,11 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
                 className="zr-menu-item"
                 onClick={async () => {
                   setOpen(false);
-                  const p = await open({ multiple: false, filters: [{ name: "Preset", extensions: ["toml"] }] });
+                  const p = await open({
+                    multiple: false,
+                    defaultPath: await inHome(),
+                    filters: [{ name: "Preset", extensions: ["toml"] }],
+                  });
                   if (typeof p !== "string") return;
                   try {
                     const imported = await api.importPreset(p);
@@ -231,13 +236,18 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
                 onClick={async () => {
                   setOpen(false);
                   const path = await save({
-                    defaultPath: `${(presetName ?? "preset").replace(/\W+/g, "-").toLowerCase()}.toml`,
+                    defaultPath: await inHome(
+                      `${(presetName ?? "preset").replace(/\W+/g, "-").toLowerCase()}.toml`,
+                    ),
                     filters: [{ name: "Preset", extensions: ["toml"] }],
                   });
                   if (!path) return;
                   try {
-                    await api.exportPreset({ name: presetName ?? "Exported", rules }, path);
-                    toast.success("Exported the preset", path);
+                    const written = await api.exportPreset(
+                      { name: presetName ?? "Exported", rules },
+                      path,
+                    );
+                    toast.success("Exported the preset", written);
                   } catch (e) {
                     toast.error("Could not export", describeError(e));
                   }
@@ -259,7 +269,7 @@ export function TopBar({ onPalette }: { onPalette: () => void }) {
         open={naming}
         title="Save preset"
         label="Name"
-        placeholder="Photos \u2192 date-based"
+        placeholder="Photos → date-based"
         hint={`Saved as TOML in the presets folder, alongside the ${rules.length} rule${rules.length === 1 ? "" : "s"} in the stack.`}
         initial={presetName ?? "My preset"}
         onCancel={() => setNaming(false)}

@@ -3,7 +3,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { RULE_LABELS, ruleTitle } from "../lib/rules";
 import { api } from "../lib/tauri";
+import { inHome } from "../lib/home";
 import { useRuleStore } from "../store/useRuleStore";
+import { useSessionStore } from "../store/useSessionStore";
 import { usePreviewStore } from "../store/usePreviewStore";
 import type { CaseStyle, RegexTest, RuleSpec, SortKey } from "../types";
 import { Checkbox, Select as UiSelect, TextField, type Option } from "./ui";
@@ -11,6 +13,9 @@ import { Checkbox, Select as UiSelect, TextField, type Option } from "./ui";
 export function RuleEditor({ rule }: { rule: RuleSpec }) {
   const update = useRuleStore((s) => s.update);
   const set = (patch: Partial<RuleSpec>) => update(rule.id, patch);
+  const problem = useSessionStore(
+    (s) => s.summary.ruleProblems.find((p) => p.id === rule.id)?.message,
+  );
 
   return (
     <div className="flex flex-col gap-2.5 px-3 py-2.5">
@@ -23,6 +28,13 @@ export function RuleEditor({ rule }: { rule: RuleSpec }) {
       </div>
 
       <Body rule={rule} set={set} />
+
+      {problem && rule.kind === "csv_map" && rule.enabled && rule.path !== "" && (
+        <div className="flex items-start gap-1.5 text-[11.5px]" style={{ color: "var(--collision)" }}>
+          <XCircle size={13} className="shrink-0 mt-[1px]" />
+          <span>{problem}</span>
+        </div>
+      )}
 
       {PROTECTABLE.has(rule.kind) && <LeaveAlone rule={rule} set={set} />}
     </div>
@@ -207,7 +219,11 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
               <button
                 className="btn shrink-0"
                 onClick={async () => {
-                  const p = await open({ multiple: false, filters: [{ name: "CSV", extensions: ["csv", "txt"] }] });
+                  const p = await open({
+                    multiple: false,
+                    defaultPath: rule.path || (await inHome()),
+                    filters: [{ name: "CSV", extensions: ["csv", "txt"] }],
+                  });
                   if (typeof p === "string") set({ path: p } as Partial<RuleSpec>);
                 }}
               >
@@ -227,6 +243,8 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
   const [test, setTest] = useState<RegexTest | null>(null);
 
   const sampleName = sample?.fromName ?? "";
+  const isDir = sample?.isDir ?? false;
+  const { stem, ext } = rule.scope;
 
   useEffect(() => {
     if (!rule.regex || !rule.find) {
@@ -235,13 +253,21 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
     }
     let live = true;
     api
-      .regexTest(rule.find, sampleName, rule.with, rule.case_sensitive)
+      .regexTest({
+        pattern: rule.find,
+        sample: sampleName,
+        replacement: rule.with,
+        caseSensitive: rule.case_sensitive,
+        all: rule.all,
+        scope: { stem, ext },
+        isDir,
+      })
       .then((r) => live && setTest(r))
       .catch(() => live && setTest(null));
     return () => {
       live = false;
     };
-  }, [rule.find, rule.with, rule.case_sensitive, rule.regex, sampleName]);
+  }, [rule.find, rule.with, rule.case_sensitive, rule.regex, rule.all, stem, ext, isDir, sampleName]);
 
   return (
     <>
@@ -271,7 +297,7 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
           {test?.valid === false ? (
             <div className="flex items-start gap-1.5" style={{ color: "var(--collision)" }}>
               <XCircle size={13} className="shrink-0 mt-[1px]" />
-              <span>{test.error}</span>
+              <span>Not a valid regex yet: {test.error}</span>
             </div>
           ) : !sampleName ? (
             <span style={{ color: "var(--text-3)" }}>Select a row in the preview to test against it.</span>

@@ -1,7 +1,7 @@
 {
   "name": "zrename",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Bulk file renamer for Linux and Windows with a live preview and a journalled undo",
   "keywords": [
     "bulk-rename",
@@ -43,7 +43,6 @@
     "@tanstack/react-virtual": "^3",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
-    "@tauri-apps/plugin-fs": "^2",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-shell": "^2",
     "clsx": "^2",

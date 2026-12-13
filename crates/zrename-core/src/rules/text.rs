@@ -42,6 +42,7 @@ impl Replace {
         scope: Scope,
     ) -> Result<Self> {
         let matcher = match (regex, case_sensitive) {
+            _ if find.is_empty() => Matcher::Literal(String::new()),
             (true, true) => Matcher::Regex(Regex::new(find)?),
             (true, false) => Matcher::Regex(Regex::new(&format!("(?i){find}"))?),
             (false, true) => Matcher::Literal(find.to_string()),
@@ -408,6 +409,16 @@ mod tests {
         let mut ctx = RenameCtx::new(&e, 0, 1, &fs, &meta, "_");
         rule.apply(&mut ctx).unwrap();
         ctx.file_name()
+    }
+
+    #[test]
+    fn an_empty_find_changes_nothing_in_any_mode() {
+        for (regex, case_sensitive) in [(false, false), (false, true), (true, false), (true, true)]
+        {
+            let r =
+                Replace::compile("", "x", regex, case_sensitive, true, Scope::default()).unwrap();
+            assert_eq!(run("photo.jpg", &r), "photo.jpg");
+        }
     }
 
     #[test]

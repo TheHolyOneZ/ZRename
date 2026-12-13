@@ -76,7 +76,7 @@ export function PreviewTable() {
         {preview.total === 0 ? (
           <div className="h-full flex items-center justify-center text-[12px]" style={{ color: "var(--text-3)" }}>
             {summary.total === 0
-              ? "Nothing loaded."
+              ? "No files here, or none that match the filters."
               : preview.search || preview.onlyProblems || settings.hideUnchanged
                 ? "No rows match this filter."
                 : "No files."}
@@ -123,9 +123,10 @@ function Header() {
 
   const csv = useRef<string | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const broken = summary.ruleProblems.length > 0;
 
   async function prepare() {
-    if (csv.current !== null || preparing || summary.total === 0) return;
+    if (csv.current !== null || preparing || summary.total === 0 || broken) return;
     if (summary.total > DRAG_ROW_LIMIT) return;
     setPreparing(true);
     try {
@@ -176,6 +177,11 @@ function Header() {
         draggable={!tooBig}
         onMouseEnter={prepare}
         onDragStart={(e) => {
+          if (broken) {
+            e.preventDefault();
+            toast.info("A rule needs fixing first", "The table can be dragged out once every rule works.");
+            return;
+          }
           if (!csv.current) {
             e.preventDefault();
             toast.info("Still preparing the table", "Try the drag again in a moment.");

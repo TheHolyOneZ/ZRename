@@ -43,6 +43,45 @@ impl CoreError {
     pub fn other(msg: impl Into<String>) -> Self {
         Self::Other(msg.into())
     }
+
+    pub fn reason(&self) -> String {
+        match self {
+            Self::Regex(e) => regex_reason(e),
+            Self::Glob(e) => e.kind().to_string(),
+            Self::Csv(m) => m.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
+pub fn regex_reason(e: &regex::Error) -> String {
+    let text = e.to_string();
+    text.lines()
+        .rev()
+        .find_map(|l| l.trim().strip_prefix("error: "))
+        .or_else(|| text.lines().map(str::trim).find(|l| !l.is_empty()))
+        .unwrap_or("the pattern is not valid")
+        .to_string()
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_pattern_is_explained_in_one_line_without_the_pattern_itself() {
+        for (pattern, want) in [
+            ("(?i)(\\d", "unclosed group"),
+            ("[a", "unclosed character class"),
+            ("a{2,1}", "invalid repetition count range"),
+        ] {
+            let e = CoreError::from(regex::Regex::new(pattern).unwrap_err());
+            let reason = e.reason();
+            assert!(reason.starts_with(want), "{pattern}: {reason}");
+            assert!(!reason.contains('\n'));
+            assert!(!reason.contains("(?i)"));
+        }
+    }
+}

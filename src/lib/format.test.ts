@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  edgeBounds, formatBatchTime, formatBytes, formatCount,
-  middleEllipsis, parseDate, parseSize, sideText, splitEdges,
+  dateText, edgeBounds, formatBatchTime, formatBytes, formatCount,
+  middleEllipsis, parseDate, parseList, parseSize, sideText, sizeText, splitEdges,
 } from "./format";
 import type { DiffSpan } from "../types";
 
@@ -132,5 +132,29 @@ describe("parseDate", () => {
   it("treats blank as no bound, and nonsense as an error", () => {
     expect(parseDate("")).toBeNull();
     expect(parseDate("14/08/2026")).toBeUndefined();
+  });
+});
+
+describe("filter text", () => {
+  it("writes a saved size back so that it reads the same", () => {
+    expect(sizeText(null)).toBe("");
+    expect(sizeText(0)).toBe("0");
+    expect(sizeText(1500)).toBe("1500");
+    for (const typed of ["1MB", "500KB", "2GB", "1TB"]) {
+      expect(sizeText(parseSize(typed)!)).toBe(typed);
+    }
+    expect(parseSize(sizeText(parseSize("1.5 GiB")!))).toBe(parseSize("1.5 GiB"));
+  });
+
+  it("writes a saved date back as the same day", () => {
+    expect(dateText(null)).toBe("");
+    expect(dateText(parseDate("2026-03-09")!)).toBe("2026-03-09");
+    expect(dateText(parseDate("2026-03-09", true)!)).toBe("2026-03-09");
+  });
+
+  it("splits a list and ignores a comma that is still being typed", () => {
+    expect(parseList("jpg,")).toEqual(["jpg"]);
+    expect(parseList(" jpg , png ")).toEqual(["jpg", "png"]);
+    expect(parseList("")).toEqual([]);
   });
 });

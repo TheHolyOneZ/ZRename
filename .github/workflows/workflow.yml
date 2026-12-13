@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version for the draft release tag, e.g. 0.1.3'
+        description: 'Version for the draft release tag, e.g. 0.1.4'
         required: true
-        default: '0.1.3'
+        default: '0.1.4'
       draft_release:
         description: 'Also attach the installers to a draft release'
         type: boolean
@@ -129,6 +129,8 @@ jobs:
       - name: Checksums
         working-directory: out
         run: |
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          find . -mindepth 1 -type d -empty -delete
           sha256sum ZRename_*_x64-setup.exe ZRename_*_amd64.deb \
                     ZRename-*.x86_64.rpm ZRename_*_amd64.AppImage > SHA256SUMS.txt
           cat SHA256SUMS.txt

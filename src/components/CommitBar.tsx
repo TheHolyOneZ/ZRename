@@ -1,18 +1,22 @@
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { CheckCircle2, FileDown, Loader2, Undo2 } from "lucide-react";
-import { api, describeError } from "../lib/tauri";
+import { CheckCircle2, ChevronDown, FileDown, Loader2, Undo2 } from "lucide-react";
+import { inHome } from "../lib/home";
+import { describeProblems } from "../lib/rules";
+import { api, describeError, type PlanFormat } from "../lib/tauri";
 import { useSessionStore } from "../store/useSessionStore";
 import { useRuleStore } from "../store/useRuleStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "../store/useToastStore";
 import { formatCount } from "../lib/format";
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Popover } from "./ui";
 
 export function CommitBar() {
   const { summary, apply, undo, busy, planning, lastApply, dismissConfirmation } = useSessionStore();
+  const rules = useRuleStore((s) => s.rules);
   const ref = useRef<HTMLDivElement>(null);
+  const broken = describeProblems(rules, summary.ruleProblems);
 
   useLayoutEffect(() => {
     const h = ref.current?.offsetHeight ?? 0;
@@ -56,8 +60,13 @@ export function CommitBar() {
           <div className="flex-1 min-w-0">
             <div className="text-[12.5px] truncate flex items-center gap-2">
               {planning && <Loader2 size={12} className="animate-spin shrink-0" style={{ color: "var(--text-3)" }} />}
-              <span>{summary.summaryLine}</span>
+              <span>{summary.total === 0 ? "No files to rename" : summary.summaryLine}</span>
             </div>
+            {broken && (
+              <div className="text-[11px] mt-0.5" style={{ color: "var(--collision)" }}>
+                {broken} Fix it or turn it off to apply.
+              </div>
+            )}
             {blocked && (
               <div className="text-[11px] mt-0.5" style={{ color: "var(--collision)" }}>
                 {reasonText(summary)} Resolve them, or change what happens when a name is taken.
@@ -65,10 +74,7 @@ export function CommitBar() {
             )}
           </div>
 
-          <button className="btn" onClick={dryRun} disabled={summary.total === 0}>
-            <FileDown size={13} />
-            Dry run
-          </button>
+          <DryRunButton disabled={summary.total === 0 || broken !== ""} />
         </>
       )}
 
@@ -79,9 +85,11 @@ export function CommitBar() {
         title={
           lastApply
             ? "Dismiss the confirmation to apply again"
-            : blocked
-              ? "Resolve the rows above first"
-              : undefined
+            : broken
+              ? "One of the rules cannot run"
+              : blocked
+                ? "Resolve the rows above first"
+                : undefined
         }
       >
         {busy && <Loader2 size={13} className="animate-spin" />}
@@ -134,20 +142,62 @@ function reasonText(s: { collisions: number; invalid: number; tooLong: number; r
   return `${bits.join(", ")} blocking Apply.`;
 }
 
-async function dryRun() {
+const PLAN_FORMATS: { format: PlanFormat; name: string; extension: string; hint: string }[] = [
+  { format: "csv", name: "CSV", extension: "csv", hint: "The planned names, for a spreadsheet" },
+  { format: "markdown", name: "Markdown", extension: "md", hint: "The planned names, as a table" },
+];
+
+function DryRunButton({ disabled }: { disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+
+  return (
+    <>
+      <button
+        ref={button}
+        className="btn"
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+      >
+        <FileDown size={13} />
+        Dry run
+        <ChevronDown size={11} />
+      </button>
+      <Popover anchor={button} open={open && !disabled} onDismiss={close} width={220}>
+        <div>
+          {PLAN_FORMATS.map((f) => (
+            <button
+              key={f.format}
+              className="zr-menu-item"
+              onClick={() => {
+                setOpen(false);
+                savePlan(f);
+              }}
+            >
+              <span className="min-w-0">
+                <span className="block">Save as {f.name}…</span>
+                <span className="block text-[10.5px] leading-snug" style={{ color: "var(--text-3)" }}>
+                  {f.hint}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+async function savePlan({ format, name, extension }: (typeof PLAN_FORMATS)[number]) {
   try {
     const path = await save({
       title: "Save the planned changes",
-      defaultPath: "zrename-plan.csv",
-      filters: [
-        { name: "CSV", extensions: ["csv"] },
-        { name: "Markdown", extensions: ["md"] },
-      ],
+      defaultPath: await inHome(`zrename-plan.${extension}`),
+      filters: [{ name, extensions: [extension] }],
     });
     if (!path) return;
-    const format = path.toLowerCase().endsWith(".md") ? "markdown" : "csv";
-    await writeTextFile(path, await api.exportPlan(format));
-    toast.success("Wrote the plan", path);
+    toast.success("Wrote the plan", await api.savePlan(format, path));
   } catch (e) {
     toast.error("Could not write the plan", describeError(e));
   }

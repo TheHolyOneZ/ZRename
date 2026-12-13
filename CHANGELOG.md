@@ -5,6 +5,41 @@ Downloads for every version are on the
 [releases page](https://github.com/TheHolyOneZ/ZRename/releases) and at
 [zsync.eu/zrename](https://zsync.eu/zrename/).
 
+## [0.1.4] — 2026-12-13
+
+Dry run can save its file again, and typing a regex no longer fills the window
+with error messages.
+
+### Fixed
+
+- **No more popups while you type a regex.** A pattern that is not finished yet
+  shows one short reason under the field, such as *unclosed group*, and the
+  other rules keep working. **Apply** and **Dry run** wait until the rule is
+  fixed or turned off. Before, Apply could still use the last working version
+  of the rules.
+  ([#2](https://github.com/TheHolyOneZ/ZRename/issues/2))
+- **Dry run saves its file.** It always failed with *not allowed by ACL*. The
+  button now asks for CSV or Markdown first, so the file gets the right ending,
+  and the dialog opens in your home folder. The other file dialogs do the same
+  when there is no better folder to start in.
+  ([#3](https://github.com/TheHolyOneZ/ZRename/issues/3))
+- Error messages go away by themselves after 15 seconds, and the same message
+  no longer piles up.
+- The **Modified after** and **Modified before** filters work. They only gave an
+  error before.
+- You can type a comma in the **Extensions**, **Exclude** and **Only these**
+  filters. Before, a list had to be pasted in.
+- A filter that is not valid yet is explained under its field. It is no longer
+  saved, which could stop every folder from opening after a restart.
+- Size and date filters show their values again after a restart.
+- The regex tester checks the same part of the name as the rule, so `(\d+)$` now
+  matches `IMG_4821.JPG`. It also follows **Replace every match**.
+- A Find & Replace rule with an empty **Find** field changes nothing. It used to
+  put the replacement between all letters.
+- The stand-in for missing tokens from **Settings** is used, and the token and
+  path settings are kept when you open another folder or restart.
+- The AppImage understands relative paths on the command line.
+
 ## [0.1.3] — 2026-10-27
 
 ### New
@@ -54,6 +89,7 @@ Downloads for every version are on the
 
 - First public release.
 
+[0.1.4]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.4
 [0.1.3]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.3
 [0.1.2]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.2
 [0.1.1]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.1
