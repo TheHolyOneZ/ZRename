@@ -45,8 +45,10 @@ fn decode(obj: &Object) -> Option<String> {
     let bytes = obj.as_str().ok()?;
     let text = if bytes.starts_with(&[0xFE, 0xFF]) {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_be_bytes(pair))
             .collect();
         String::from_utf16_lossy(&units)
     } else {
@@ -75,6 +77,11 @@ mod tests {
         for u in "Report".encode_utf16() {
             bytes.extend_from_slice(&u.to_be_bytes());
         }
+        assert_eq!(
+            decode(&Object::String(bytes.clone(), lopdf::StringFormat::Literal)).unwrap(),
+            "Report"
+        );
+        bytes.push(0x41);
         assert_eq!(
             decode(&Object::String(bytes, lopdf::StringFormat::Literal)).unwrap(),
             "Report"

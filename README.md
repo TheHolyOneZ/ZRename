@@ -20,7 +20,7 @@ reboot*.
 
 <br />
 
-<img src="docs/screenshots/main.png" alt="The ZRename window: a stack of four rules on the left, and a preview table showing IMG_4821.JPG becoming 2026-08-14_01.jpg with character-level diff highlighting, above an Apply button reading Apply 23 renames" width="100%" />
+<img src="docs/screenshots/main.png" alt="The ZRename window: a stack of four rules on the left, and a preview table showing IMG_4821.JPG becoming 2026-08-14_01.jpg with diff highlighting, above an Apply button reading Apply 23 renames" width="100%" />
 
 <sub><b>Free · open source · no telemetry · no account · works offline</b></sub>
 
@@ -30,7 +30,7 @@ reboot*.
 
 <table>
 <tr>
-<td width="25%" align="center"><b>Preview before you commit</b><br /><sub>A live table with a character-level diff, so you see the exact result of every rule before a single file moves.</sub></td>
+<td width="25%" align="center"><b>Preview before you commit</b><br /><sub>A live table that marks every change, so you see the exact result of every rule before a single file moves.</sub></td>
 <td width="25%" align="center"><b>Undo that actually works</b><br /><sub>Every batch is journalled to disk before the first rename. Undo a batch you ran yesterday.</sub></td>
 <td width="25%" align="center"><b>Rules that stack</b><br /><sub>Eleven rule types, reorderable and individually toggleable, like an image editor's adjustment layers.</sub></td>
 <td width="25%" align="center"><b>Names from metadata</b><br /><sub>EXIF, ID3, video, PDF and hashes turn a string tool into a librarian.</sub></td>
@@ -270,7 +270,8 @@ choosing *Rename* from the card menu; the rule type stays visible beside it.
 ### Preview
 
 - Virtualised table — 100,000 rows scroll without stutter
-- Character-level diff: green for added, struck-through red for removed
+- Diff of every name: green for added, struck-through red for removed. A number
+  counts as one piece, so a new track number replaces the old one whole
 - Per-row status: ok, unchanged, **collision**, invalid, too long, reserved name, skipped
 - Leading and trailing whitespace shown as a visible `·`
 - Every filename in a monospace face, so a double space or an `l`/`1` is obvious
@@ -586,9 +587,9 @@ src/                   React 19 frontend
 ### Tests
 
 ```sh
-cargo test --workspace   # 273: rules, token parsing, filesystem profiles, cycle
+cargo test --workspace   # 276: rules, token parsing, filesystem profiles, cycle
                          # detection, journal round-trips, real renames on disk
-pnpm test                # 45: diff rendering, size parsing, rule summaries, filters
+pnpm test                # 48: diff rendering, size parsing, rule summaries, filters, menus
 ```
 
 ---

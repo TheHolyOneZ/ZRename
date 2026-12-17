@@ -5,6 +5,26 @@ Downloads for every version are on the
 [releases page](https://github.com/TheHolyOneZ/ZRename/releases) and at
 [zsync.eu/zrename](https://zsync.eu/zrename/).
 
+## [0.1.5] — 2026-12-17
+
+New track numbers read correctly in the preview, and drop-down lists no longer
+open empty.
+
+### Fixed
+
+- **Numbers show whole in the preview.** When one number replaced another, for
+  example 31 becoming 03, the preview marked single digits, so the old name read
+  as *3* with a struck-out *1* and the new one as a green *0* before the *3*. A
+  number now counts as one piece: the old one is struck out whole and the new
+  one is green. A single letter that two different words happen to share no
+  longer splits a replaced word into pieces either.
+  ([#4](https://github.com/TheHolyOneZ/ZRename/issues/4))
+- **Drop-down lists show their entries when they open.** On some Linux systems
+  a list such as **Order by** or **Position** opened empty, and the entries only
+  appeared when the mouse moved over them. Menus now open in place without a
+  fade-in. This covers every menu, including **Add**, the rule menu, **Dry run**
+  and presets. ([#5](https://github.com/TheHolyOneZ/ZRename/issues/5))
+
 ## [0.1.4] — 2026-12-13
 
 Dry run can save its file again, and typing a regex no longer fills the window
@@ -89,6 +109,7 @@ with error messages.
 
 - First public release.
 
+[0.1.5]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.5
 [0.1.4]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.4
 [0.1.3]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.3
 [0.1.2]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.2

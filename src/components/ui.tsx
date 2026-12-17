@@ -390,18 +390,21 @@ export function Popover({
 
   if (!open) return null;
 
+  const start = anchor.current?.getBoundingClientRect();
+
   return createPortal(
     <div
       ref={menuRef}
       data-zr-popover=""
-      className="zr-menu fade-in"
+      data-placed={box ? "true" : undefined}
+      className="zr-menu"
       style={{
         position: "fixed",
         width: width === "anchor" ? undefined : width,
         minWidth,
         maxWidth: "min(380px, 92vw)",
-        top: box?.top ?? -9999,
-        left: box?.left ?? -9999,
+        top: box?.top ?? start?.bottom ?? 0,
+        left: box?.left ?? start?.left ?? 0,
         visibility: box ? "visible" : "hidden",
       }}
     >
