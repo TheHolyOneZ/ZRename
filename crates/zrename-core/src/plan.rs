@@ -768,6 +768,122 @@ mod tests {
         assert_eq!(names(&p), vec!["Report.txt"]);
     }
 
+    fn find(find: &str, with: &str, regex: bool) -> RuleSpec {
+        RuleSpec::new(RuleKind::Replace {
+            find: find.into(),
+            with: with.into(),
+            regex,
+            case_sensitive: false,
+            all: true,
+        })
+    }
+
+    #[test]
+    fn as_one_lets_find_match_across_the_dot() {
+        let files = [entry("/a/test_e.txt", 1), entry("/a/a.b.txt", 2)];
+        let both = vec![find("e.t", "e-t", false).with_scope(Scope::BOTH)];
+        assert_eq!(
+            names(&plan(&files, &both, &opts())),
+            vec!["test_e.txt", "a.b.txt"]
+        );
+
+        let whole = vec![find("e.t", "e-t", false).with_scope(Scope::WHOLE)];
+        assert_eq!(
+            names(&plan(&files, &whole, &opts())),
+            vec!["test_e-txt", "a.b.txt"]
+        );
+
+        let lookahead = vec![find(r"\.(?=txt$)", "_", true).with_scope(Scope::WHOLE)];
+        assert_eq!(
+            names(&plan(&files, &lookahead, &opts())),
+            vec!["test_e_txt", "a.b_txt"]
+        );
+    }
+
+    #[test]
+    fn as_one_treats_the_start_and_end_of_the_whole_name_as_the_edges() {
+        let files = [entry("/a/photo.jpg", 1)];
+        let prefix = |scope| {
+            vec![RuleSpec::new(RuleKind::Insert {
+                text: "x_".into(),
+                at: InsertAt::Prefix,
+            })
+            .with_scope(scope)]
+        };
+        assert_eq!(
+            names(&plan(&files, &prefix(Scope::BOTH), &opts())),
+            vec!["x_photo.x_jpg"]
+        );
+        assert_eq!(
+            names(&plan(&files, &prefix(Scope::WHOLE), &opts())),
+            vec!["x_photo.jpg"]
+        );
+
+        let anchored = vec![find("^|$", "#", true).with_scope(Scope::WHOLE)];
+        assert_eq!(
+            names(&plan(&files, &anchored, &opts())),
+            vec!["#photo.jpg#"]
+        );
+    }
+
+    #[test]
+    fn as_one_is_ignored_unless_name_and_extension_are_both_ticked() {
+        let files = [entry("/a/a.b.txt", 1)];
+        let stem_only = Scope {
+            stem: true,
+            ext: false,
+            whole: true,
+        };
+        let specs = vec![find(".", "_", false).with_scope(stem_only)];
+        assert_eq!(names(&plan(&files, &specs, &opts())), vec!["a_b.txt"]);
+    }
+
+    #[test]
+    fn as_one_keeps_a_folder_name_whole() {
+        let mut dir = entry("/a/my.folder", 1);
+        dir.stem = "my.folder".into();
+        dir.ext = None;
+        dir.is_dir = true;
+        let specs = vec![
+            find(".", " ", false).with_scope(Scope::WHOLE),
+            RuleSpec::new(RuleKind::Case {
+                style: CaseStyle::Upper,
+            }),
+        ];
+        assert_eq!(names(&plan(&[dir], &specs, &opts())), vec!["MY FOLDER"]);
+    }
+
+    #[test]
+    fn a_regex_that_runs_away_on_one_name_skips_only_that_file() {
+        let long = format!("/a/{}.txt", "a".repeat(40));
+        let files = [entry(&long, 1), entry("/a/b.txt", 2)];
+        let specs = vec![find(r"(a+)+(?=b)\1", "x", true), find("b", "c", false)];
+        let p = plan(&files, &specs, &opts());
+        assert!(
+            matches!(&p.rows[0].status, RowStatus::Skipped { reason } if reason.contains("too long")),
+            "{:?}",
+            p.rows[0].status
+        );
+        assert_eq!(p.rows[1].to_name(), "c.txt");
+    }
+
+    #[test]
+    fn leave_alone_also_covers_the_extension() {
+        let files = [entry("/a/photo.jpg", 1)];
+        let upper = vec![RuleSpec::new(RuleKind::Case {
+            style: CaseStyle::Upper,
+        })
+        .with_scope(Scope::BOTH)
+        .with_protect(&["jpg"])];
+        assert_eq!(names(&plan(&files, &upper, &opts())), vec!["PHOTO.jpg"]);
+
+        let files = [entry("/a/show.[x.y].mkv", 1)];
+        let dots = vec![find(".", " ", false)
+            .with_scope(Scope::WHOLE)
+            .with_protect(&["[*]"])];
+        assert_eq!(names(&plan(&files, &dots, &opts())), vec!["show [x.y] mkv"]);
+    }
+
     #[test]
     fn the_sanitise_for_usb_preset_cleans_a_name_for_fat32() {
         let files = [entry("/a/Urlaub 2024: M\u{fc}nchen <best>.JPG", 1)];

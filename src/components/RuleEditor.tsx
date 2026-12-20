@@ -26,6 +26,13 @@ export function RuleEditor({ rule }: { rule: RuleSpec }) {
         </span>
         <ScopePicker rule={rule} set={set} />
       </div>
+      {rule.scope.stem && rule.scope.ext && SCOPED.has(rule.kind) && (
+        <Hint>
+          {rule.scope.whole
+            ? "The rule sees the whole file name, dot included, so a pattern can reach across the dot."
+            : "Name and extension are changed one after the other. Tick as one to treat the whole file name, dot included, as one text."}
+        </Hint>
+      )}
 
       <Body rule={rule} set={set} />
 
@@ -42,6 +49,7 @@ export function RuleEditor({ rule }: { rule: RuleSpec }) {
 }
 
 const PROTECTABLE = new Set<RuleSpec["kind"]>(["replace", "case", "remove", "trim", "sanitise"]);
+const SCOPED = new Set<RuleSpec["kind"]>(["replace", "case", "insert", "remove", "trim", "number", "sanitise"]);
 
 function LeaveAlone({ rule, set }: { rule: RuleSpec; set: Setter }) {
   const joined = (rule.protect ?? []).join(", ");
@@ -245,6 +253,7 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
   const sampleName = sample?.fromName ?? "";
   const isDir = sample?.isDir ?? false;
   const { stem, ext } = rule.scope;
+  const whole = !!rule.scope.whole;
 
   useEffect(() => {
     if (!rule.regex || !rule.find) {
@@ -259,7 +268,7 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
         replacement: rule.with,
         caseSensitive: rule.case_sensitive,
         all: rule.all,
-        scope: { stem, ext },
+        scope: { stem, ext, whole },
         isDir,
       })
       .then((r) => live && setTest(r))
@@ -267,7 +276,7 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
     return () => {
       live = false;
     };
-  }, [rule.find, rule.with, rule.case_sensitive, rule.regex, rule.all, stem, ext, isDir, sampleName]);
+  }, [rule.find, rule.with, rule.case_sensitive, rule.regex, rule.all, stem, ext, whole, isDir, sampleName]);
 
   return (
     <>
@@ -428,19 +437,24 @@ function PositionPicker({ rule, set }: { rule: RuleSpec; set: Setter }) {
 }
 
 function ScopePicker({ rule, set }: { rule: RuleSpec; set: Setter }) {
+  const { stem, ext } = rule.scope;
+  const whole = !!rule.scope.whole;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 shrink-0">
       <span className="text-[10.5px]" style={{ color: "var(--text-3)" }}>apply to</span>
       <Check
         label="name"
-        checked={rule.scope.stem}
-        onChange={(v) => set({ scope: { ...rule.scope, stem: v } })}
+        checked={stem}
+        onChange={(v) => set({ scope: { stem: v, ext, whole: v && whole } })}
       />
       <Check
         label="extension"
-        checked={rule.scope.ext}
-        onChange={(v) => set({ scope: { ...rule.scope, ext: v } })}
+        checked={ext}
+        onChange={(v) => set({ scope: { stem, ext: v, whole: v && whole } })}
       />
+      {stem && ext && SCOPED.has(rule.kind) && (
+        <Check label="as one" checked={whole} onChange={(v) => set({ scope: { stem, ext, whole: v } })} />
+      )}
     </div>
   );
 }

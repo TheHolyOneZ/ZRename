@@ -268,6 +268,31 @@ mod tests {
     }
 
     #[test]
+    fn as_one_survives_a_toml_round_trip_and_old_presets_read_without_it() {
+        let original = Preset {
+            name: "Whole".into(),
+            description: None,
+            conflict: None,
+            scan: None,
+            rules: vec![
+                RuleSpec::new(RuleKind::Case {
+                    style: CaseStyle::Lower,
+                })
+                .with_scope(Scope::WHOLE),
+                RuleSpec::new(RuleKind::Case {
+                    style: CaseStyle::Lower,
+                })
+                .with_scope(Scope::BOTH),
+            ],
+        };
+        let text = original.to_toml().unwrap();
+        let back = Preset::from_toml(&text).unwrap();
+        assert_eq!(back.rules[0].scope, Scope::WHOLE);
+        assert_eq!(back.rules[1].scope, Scope::BOTH);
+        assert_eq!(text.matches("whole").count(), 1, "{text}");
+    }
+
+    #[test]
     fn rule_names_survive_a_toml_round_trip() {
         let original = Preset {
             name: "Named".into(),

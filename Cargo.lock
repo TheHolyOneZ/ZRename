@@ -1269,6 +1269,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fancy-regex"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1e1dacd0d2082dfcf1351c4bdd566bbe89a2b263235a2b50058f1e130a47277"
+dependencies = [
+ "bit-set",
+ "regex-automata",
+ "regex-syntax",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5842,9 +5853,8 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zrename"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
- "regex",
  "serde",
  "serde_json",
  "tauri",
@@ -5858,7 +5868,7 @@ dependencies = [
 
 [[package]]
 name = "zrename-cli"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "anyhow",
  "clap",
@@ -5867,7 +5877,7 @@ dependencies = [
 
 [[package]]
 name = "zrename-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "blake3",
  "chrono",
@@ -5875,6 +5885,7 @@ dependencies = [
  "csv",
  "deunicode",
  "dirs",
+ "fancy-regex",
  "globset",
  "kamadak-exif",
  "lofty",

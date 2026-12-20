@@ -107,6 +107,8 @@ describe("scopeLabel", () => {
     expect(scopeLabel({ stem: true, ext: false })).toBe("name");
     expect(scopeLabel({ stem: false, ext: true })).toBe("extension");
     expect(scopeLabel({ stem: true, ext: true })).toBe("name + ext");
+    expect(scopeLabel({ stem: true, ext: true, whole: true })).toBe("name + ext as one");
+    expect(scopeLabel({ stem: true, ext: false, whole: true })).toBe("name");
   });
 });
 

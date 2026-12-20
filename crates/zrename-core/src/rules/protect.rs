@@ -45,11 +45,16 @@ fn glob_to_regex(p: &str) -> String {
 }
 
 pub fn mask(s: &str, re: &Regex) -> Option<(String, Vec<String>)> {
+    let mut kept = Vec::new();
+    let out = mask_into(s, re, &mut kept)?;
+    (!kept.is_empty()).then_some((out, kept))
+}
+
+fn mask_into(s: &str, re: &Regex, kept: &mut Vec<String>) -> Option<String> {
     if s.chars().any(is_sentinel) {
         return None;
     }
     let mut out = String::with_capacity(s.len());
-    let mut kept: Vec<String> = Vec::new();
     let mut last = 0;
     for m in re.find_iter(s) {
         if m.as_str().is_empty() {
@@ -61,15 +66,17 @@ pub fn mask(s: &str, re: &Regex) -> Option<(String, Vec<String>)> {
         kept.push(m.as_str().to_string());
         last = m.end();
     }
-    if kept.is_empty() {
-        return None;
-    }
     out.push_str(&s[last..]);
-    Some((out, kept))
+    Some(out)
 }
 
 pub fn unmask(s: &str, kept: &[String]) -> Option<String> {
     let mut seen = vec![false; kept.len()];
+    let out = unmask_into(s, kept, &mut seen)?;
+    seen.iter().all(|&s| s).then_some(out)
+}
+
+fn unmask_into(s: &str, kept: &[String], seen: &mut [bool]) -> Option<String> {
     let mut out = String::with_capacity(s.len() + kept.iter().map(String::len).sum::<usize>());
     for c in s.chars() {
         if !is_sentinel(c) {
@@ -84,7 +91,7 @@ pub fn unmask(s: &str, kept: &[String]) -> Option<String> {
         *slot = true;
         out.push_str(&kept[i]);
     }
-    seen.iter().all(|&s| s).then_some(out)
+    Some(out)
 }
 
 pub struct Protected {
@@ -94,15 +101,37 @@ pub struct Protected {
 
 impl CompiledRule for Protected {
     fn apply(&self, ctx: &mut RenameCtx) -> Result<()> {
-        let Some((masked, kept)) = mask(&ctx.stem, &self.re) else {
+        let mut kept = Vec::new();
+        let Some(stem) = mask_into(&ctx.stem, &self.re, &mut kept) else {
             return self.inner.apply(ctx);
         };
-        let before_stem = std::mem::replace(&mut ctx.stem, masked);
-        let before_ext = ctx.ext.clone();
+        let ext = match ctx.ext.as_deref() {
+            Some(e) => match mask_into(e, &self.re, &mut kept) {
+                Some(masked) => Some(masked),
+                None => return self.inner.apply(ctx),
+            },
+            None => None,
+        };
+        if kept.is_empty() {
+            return self.inner.apply(ctx);
+        }
+
+        let before_stem = std::mem::replace(&mut ctx.stem, stem);
+        let before_ext = std::mem::replace(&mut ctx.ext, ext);
         self.inner.apply(ctx)?;
-        match unmask(&ctx.stem, &kept) {
-            Some(stem) => ctx.stem = stem,
-            None => {
+
+        let mut seen = vec![false; kept.len()];
+        let stem = unmask_into(&ctx.stem, &kept, &mut seen);
+        let ext = match ctx.ext.as_deref() {
+            Some(e) => unmask_into(e, &kept, &mut seen).map(Some),
+            None => Some(None),
+        };
+        match (stem, ext) {
+            (Some(stem), Some(ext)) if seen.iter().all(|&s| s) => {
+                ctx.stem = stem;
+                ctx.ext = ext;
+            }
+            _ => {
                 ctx.stem = before_stem;
                 ctx.ext = before_ext;
             }

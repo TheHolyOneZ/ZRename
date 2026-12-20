@@ -30,7 +30,6 @@ tauri-plugin-opener = "2"
 
 serde = { workspace = true }
 serde_json = { workspace = true }
-regex = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

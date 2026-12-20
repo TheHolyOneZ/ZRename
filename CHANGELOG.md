@@ -5,6 +5,38 @@ Downloads for every version are on the
 [releases page](https://github.com/TheHolyOneZ/ZRename/releases) and at
 [zsync.eu/zrename](https://zsync.eu/zrename/).
 
+## [0.1.6] — 2026-12-20
+
+Find & Replace can reach across the dot and understands lookarounds, and menus
+on NVIDIA systems should show their text.
+
+### New
+
+- **Search the whole file name.** With **name** and **extension** both ticked, a
+  rule changed each part on its own, so a pattern could never reach across the
+  dot. Tick the new **as one** box next to them and the rule works on the whole
+  file name, dot included.
+  ([#8](https://github.com/TheHolyOneZ/ZRename/issues/8))
+- **Lookarounds in regex.** Find & Replace, the regex tester and the **Name
+  matches (regex)** filter accept lookahead `(?=…)` `(?!…)`, lookbehind
+  `(?<=…)` `(?<!…)` and back-references like `\1`. A pattern that takes too
+  long on one name leaves that file alone with a reason instead of stalling the
+  preview. ([#8](https://github.com/TheHolyOneZ/ZRename/issues/8))
+
+### Fixed
+
+- **Menus show their text on NVIDIA.** With NVIDIA's own driver on Linux, lists
+  such as **Order by** opened with the highlight and check mark but without any
+  text until the mouse moved over them. When ZRename finds that driver it now
+  has WebKit draw text on the CPU.
+  ([#5](https://github.com/TheHolyOneZ/ZRename/issues/5))
+- **The preview marks what the rule removed.** When a removed piece could sit in
+  two places, such as `tx` or `xt` in `txt`, the preview picked the later one,
+  so removing `tx` from `test_e.txt` looked like `xt` was gone. It now marks the
+  first place. ([#7](https://github.com/TheHolyOneZ/ZRename/issues/7))
+- **Leave alone** also protects text in the extension when a rule is set to
+  change the extension.
+
 ## [0.1.5] — 2026-12-17
 
 New track numbers read correctly in the preview, and drop-down lists no longer
@@ -109,6 +141,7 @@ with error messages.
 
 - First public release.
 
+[0.1.6]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.6
 [0.1.5]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.5
 [0.1.4]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.4
 [0.1.3]: https://github.com/TheHolyOneZ/ZRename/releases/tag/0.1.3

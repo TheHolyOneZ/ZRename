@@ -7,6 +7,7 @@ pub mod fsinfo;
 pub mod journal;
 pub mod metadata;
 pub mod model;
+pub mod pattern;
 pub mod plan;
 pub mod presets;
 pub mod rules;

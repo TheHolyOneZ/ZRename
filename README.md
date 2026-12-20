@@ -248,7 +248,7 @@ untick the copies and leave the first of each group to be renamed.
 
 ### Rules
 
-- **Find & replace** — plain text or regex with `$1` capture groups, case-sensitive or not, first match or all
+- **Find & replace** — plain text or regex with `$1` capture groups, lookarounds and back-references, case-sensitive or not, first match or all
 - **Case** — lower, UPPER, Title, Sentence, camelCase, PascalCase, snake_case, kebab-case
 - **Insert** — at a position, at the start or end, before or after a marker
 - **Remove** — a character range, a set of characters, a word, every digit, or repeated text
@@ -260,7 +260,9 @@ untick the copies and leave the first of each group to be renamed.
 - **Move into folders** — file results into subfolders derived from tokens
 - **CSV mapping** — rename from an external `old,new` list
 
-Every rule can be **scoped** to the name, the extension, or both. Reorder by
+Every rule can be **scoped** to the name, the extension, or both. With both
+ticked, **as one** hands the rule the whole file name, dot included, so a
+pattern can reach across the dot. Reorder by
 dragging, by <kbd>Alt</kbd> <kbd>↑</kbd>/<kbd>↓</kbd>, or from the card menu.
 Give a rule its own **name** by double-clicking it, pressing <kbd>F2</kbd>, or
 choosing *Rename* from the card menu; the rule type stays visible beside it.
@@ -271,7 +273,9 @@ choosing *Rename* from the card menu; the rule type stays visible beside it.
 
 - Virtualised table — 100,000 rows scroll without stutter
 - Diff of every name: green for added, struck-through red for removed. A number
-  counts as one piece, so a new track number replaces the old one whole
+  counts as one piece, so a new track number replaces the old one whole. When a
+  removed piece could sit in two places, as `tx` or `xt` in `txt`, the first
+  place is marked
 - Per-row status: ok, unchanged, **collision**, invalid, too long, reserved name, skipped
 - Leading and trailing whitespace shown as a visible `·`
 - Every filename in a monospace face, so a double space or an `l`/`1` is obvious
@@ -326,6 +330,10 @@ also on [GitHub Releases](../../releases).
 The Linux packages install a desktop entry, so ZRename appears in your
 application menu and in a file manager's **Open with** for folders.
 
+With NVIDIA's own driver on Linux, ZRename has WebKit draw its text on the
+CPU, because menus opened without their text there. Start it with
+`WEBKIT_SKIA_ENABLE_CPU_RENDERING=0` to go back to GPU drawing.
+
 ---
 
 ## Quick start
@@ -358,8 +366,15 @@ Three presets ship with the app:
 <summary><b>Find &amp; replace</b> — plain or regex</summary>
 
 Plain text by default, case-insensitive. Tick **Regex** for full expressions
-with `$1` back-references, and the editor grows a live tester showing the match,
-the capture groups and the result against the row you have selected.
+with `$1` back-references, lookahead `(?=…)` `(?!…)`, lookbehind `(?<=…)`
+`(?<!…)` and back-references like `\1` in the pattern, and the editor grows a
+live tester showing the match, the capture groups and the result against the
+row you have selected. A pattern that takes too long on one name leaves that
+file alone with a reason instead of stalling the preview.
+
+With **name** and **extension** both ticked, each part is searched on its own.
+Tick **as one** to search the whole file name instead, so `e\.t` finds the
+`e.t` in `note.txt` and `\.(?=txt$)` finds the last dot.
 
 The replacement may contain metadata tokens. A `$` that came out of a token is
 escaped automatically, so a filename containing `$1` cannot accidentally become
@@ -476,7 +491,7 @@ Applied before any rule runs, so the preview only ever shows files you meant.
 | Extensions | `jpg, png, pdf` |
 | Only these (glob) | `IMG_*, DSC_*` |
 | Exclude (glob) | `*.tmp, .git/*` |
-| Name matches (regex) | `^S\d{2}E\d{2}` |
+| Name matches (regex) | `^S\d{2}E\d{2}`, or `^(?!draft_)` with a lookahead |
 | Size range | `1MB` to `500MB` — also `1.5 GiB`, `500k` |
 | Modified range | a date on either side |
 | Subfolders | on, with an optional depth limit |
@@ -587,9 +602,9 @@ src/                   React 19 frontend
 ### Tests
 
 ```sh
-cargo test --workspace   # 276: rules, token parsing, filesystem profiles, cycle
+cargo test --workspace   # 296: rules, token parsing, filesystem profiles, cycle
                          # detection, journal round-trips, real renames on disk
-pnpm test                # 48: diff rendering, size parsing, rule summaries, filters, menus
+pnpm test                # 50: diff rendering, size parsing, rule summaries, filters, menus, rule scope
 ```
 
 ---

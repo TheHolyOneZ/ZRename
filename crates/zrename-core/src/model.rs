@@ -61,14 +61,13 @@ pub struct Scope {
     pub stem: bool,
     #[serde(default)]
     pub ext: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub whole: bool,
 }
 
 impl Default for Scope {
     fn default() -> Self {
-        Self {
-            stem: true,
-            ext: false,
-        }
+        Self::STEM
     }
 }
 
@@ -76,19 +75,35 @@ impl Scope {
     pub const STEM: Self = Self {
         stem: true,
         ext: false,
+        whole: false,
     };
     pub const EXT: Self = Self {
         stem: false,
         ext: true,
+        whole: false,
     };
     pub const BOTH: Self = Self {
         stem: true,
         ext: true,
+        whole: false,
     };
+    pub const WHOLE: Self = Self {
+        stem: true,
+        ext: true,
+        whole: true,
+    };
+
+    pub fn as_one(&self) -> bool {
+        self.whole && self.stem && self.ext
+    }
 }
 
 fn yes() -> bool {
     true
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

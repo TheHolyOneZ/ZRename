@@ -2,14 +2,13 @@ use crate::dto::*;
 use crate::state::AppState;
 use std::path::{Path, PathBuf};
 use tauri::State;
-use zrename_core::error::regex_reason;
 use zrename_core::execute::{execute, ConflictPolicy, ExecuteOptions};
 use zrename_core::journal::{self, Journal, UndoOptions};
 use zrename_core::model::{FileEntry, FsProfile, RuleSpec, Scope};
 use zrename_core::plan::{self, build_plan, PlanOptions};
 use zrename_core::presets::{self, Preset};
 use zrename_core::scan::{check_options, scan, scan_with_progress, FilterProblem, ScanOptions};
-use zrename_core::{dupes, export, rules};
+use zrename_core::{dupes, export, pattern, rules};
 
 type Res<T> = Result<T, String>;
 
@@ -544,17 +543,12 @@ pub fn regex_test(
     scope: Scope,
     is_dir: bool,
 ) -> Res<RegexTest> {
-    let source = if case_sensitive {
-        pattern.clone()
-    } else {
-        format!("(?i){pattern}")
-    };
-    let re = match regex::Regex::new(&source) {
+    let re = match pattern::compile_case(&pattern, case_sensitive) {
         Ok(re) => re,
         Err(e) => {
             return Ok(RegexTest {
                 valid: false,
-                error: Some(regex_reason(&e)),
+                error: Some(e.reason()),
                 matched: false,
                 groups: Vec::new(),
                 preview: None,
@@ -570,25 +564,33 @@ pub fn regex_test(
     let ext = ext.unwrap_or_default();
     let rewrite = |text: &str, wanted: bool| {
         if !wanted {
-            text.to_string()
-        } else if all {
-            re.replace_all(text, replacement.as_str()).into_owned()
-        } else {
-            re.replace(text, replacement.as_str()).into_owned()
+            return text.to_string();
         }
+        pattern::replace(&re, text, &replacement, all)
+            .map(|out| out.into_owned())
+            .unwrap_or_else(|_| text.to_string())
     };
-    let new_ext = rewrite(&ext, scope.ext && !ext.is_empty());
-    let preview = FileEntry::join_name(&rewrite(&stem, scope.stem), Some(&new_ext));
 
-    let caps = scope
-        .stem
-        .then(|| re.captures(&stem))
-        .flatten()
-        .or_else(|| {
-            (scope.ext && !ext.is_empty())
-                .then(|| re.captures(&ext))
-                .flatten()
-        });
+    let whole = scope.as_one();
+    let (preview, parts) = if whole {
+        (rewrite(&sample, true), vec![sample.as_str()])
+    } else {
+        let has_ext = scope.ext && !ext.is_empty();
+        let new_ext = rewrite(&ext, has_ext);
+        let preview = FileEntry::join_name(&rewrite(&stem, scope.stem), Some(&new_ext));
+        let mut parts = Vec::new();
+        if scope.stem {
+            parts.push(stem.as_str());
+        }
+        if has_ext {
+            parts.push(ext.as_str());
+        }
+        (preview, parts)
+    };
+
+    let caps = parts
+        .iter()
+        .find_map(|part| re.captures(part).ok().flatten());
     let groups = caps
         .as_ref()
         .map(|c| {
@@ -782,6 +784,26 @@ mod tests {
         assert_eq!(run("a", true, Scope::STEM).preview.unwrap(), "b_b.txt");
         assert_eq!(run("^txt$", true, Scope::EXT).preview.unwrap(), "a_a.b");
         assert!(!run("^txt$", true, Scope::STEM).matched);
+        assert_eq!(run("a.t", true, Scope::BOTH).preview.unwrap(), "a_a.txt");
+        assert_eq!(run("a.t", true, Scope::WHOLE).preview.unwrap(), "a_bxt");
+        assert!(run("_a\\.t", true, Scope::WHOLE).matched);
+        assert!(!run("_a\\.t", true, Scope::BOTH).matched);
+    }
+
+    #[test]
+    fn the_tester_accepts_lookarounds_and_backreferences() {
+        let r = try_regex("(?<=IMG_)\\d+(?!\\d)", "IMG_4821.JPG", "x", true);
+        assert!(r.valid, "{:?}", r.error);
+        assert!(r.matched);
+        assert_eq!(r.preview.unwrap(), "IMG_x.JPG");
+
+        let r = try_regex("(\\d)\\1", "a_1123", "<$1>", true);
+        assert!(r.valid);
+        assert_eq!(r.groups, vec!["1".to_string()]);
+        assert_eq!(r.preview.unwrap(), "a_<1>23");
+
+        let r = try_regex("x(?=", "a", "", true);
+        assert_eq!(r.error.as_deref(), Some("unclosed group"));
     }
 
     #[test]

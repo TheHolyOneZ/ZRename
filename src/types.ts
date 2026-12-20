@@ -1,4 +1,4 @@
-export type Scope = { stem: boolean; ext: boolean };
+export type Scope = { stem: boolean; ext: boolean; whole?: boolean };
 
 export type CaseStyle =
   | "lower" | "upper" | "title" | "sentence"

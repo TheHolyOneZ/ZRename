@@ -208,7 +208,7 @@ export function describeProblems(rules: RuleSpec[], problems: RuleProblem[]): st
 }
 
 export function scopeLabel(scope: Scope): string {
-  if (scope.stem && scope.ext) return "name + ext";
+  if (scope.stem && scope.ext) return scope.whole ? "name + ext as one" : "name + ext";
   if (scope.ext) return "extension";
   return "name";
 }

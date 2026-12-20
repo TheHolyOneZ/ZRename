@@ -16,6 +16,9 @@ pub enum CoreError {
     #[error("invalid regex in rule: {0}")]
     Regex(#[from] regex::Error),
 
+    #[error("invalid regex in rule: {0}")]
+    Pattern(String),
+
     #[error("invalid glob pattern: {0}")]
     Glob(#[from] globset::Error),
 
@@ -47,6 +50,7 @@ impl CoreError {
     pub fn reason(&self) -> String {
         match self {
             Self::Regex(e) => regex_reason(e),
+            Self::Pattern(m) => m.clone(),
             Self::Glob(e) => e.kind().to_string(),
             Self::Csv(m) => m.clone(),
             other => other.to_string(),

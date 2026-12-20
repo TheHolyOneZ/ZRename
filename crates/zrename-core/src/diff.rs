@@ -19,7 +19,15 @@ pub fn diff(old: &str, new: &str) -> Vec<DiffSpan> {
         let b: Vec<char> = new.chars().collect();
         return affix_diff(&a, &b);
     }
-    merge_small_equals(coalesce(lcs_ops(&a, &b)))
+    merge_small_equals(coalesce(leftmost_ops(&a, &b)))
+}
+
+fn leftmost_ops<'a>(a: &[&'a str], b: &[&'a str]) -> Vec<(DiffOp, &'a str)> {
+    let ra: Vec<&str> = a.iter().rev().copied().collect();
+    let rb: Vec<&str> = b.iter().rev().copied().collect();
+    let mut ops = lcs_ops(&ra, &rb);
+    ops.reverse();
+    ops
 }
 
 fn span(op: DiffOp, text: &str) -> DiffSpan {
@@ -172,13 +180,13 @@ fn merge_small_equals(spans: Vec<DiffSpan>) -> Vec<DiffSpan> {
 
 fn affix_diff(a: &[char], b: &[char]) -> Vec<DiffSpan> {
     let max = a.len().min(b.len());
-    let mut pre = 0;
-    while pre < max && a[pre] == b[pre] {
-        pre += 1;
-    }
     let mut suf = 0;
-    while suf < max - pre && a[a.len() - 1 - suf] == b[b.len() - 1 - suf] {
+    while suf < max && a[a.len() - 1 - suf] == b[b.len() - 1 - suf] {
         suf += 1;
+    }
+    let mut pre = 0;
+    while pre < max - suf && a[pre] == b[pre] {
+        pre += 1;
     }
 
     let mut out = Vec::new();
@@ -246,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_double_space_is_visible_in_the_diff() {
-        assert_eq!(render(&diff("scan  03", "scan 03")), "scan [- ]03");
+        assert_eq!(render(&diff("scan  03", "scan 03")), "scan[- ] 03");
     }
 
     #[test]
@@ -335,6 +343,24 @@ mod tests {
             assert_eq!(new, b);
             assert!(spans.windows(2).all(|w| w[0].op != w[1].op));
         }
+    }
+
+    #[test]
+    fn a_removal_that_could_sit_in_two_places_is_shown_at_the_first() {
+        assert_eq!(render(&diff("test_e.txt", "test_e.t")), "test_e.[-tx]t");
+        assert_eq!(
+            render(&diff("Movie.2020.1080p.mkv", "Movie.2020.mkv")),
+            "Movie.2020[-.1080p].mkv"
+        );
+        assert_eq!(render(&diff("a_copy_b", "a_b")), "a[-_copy]_b");
+        assert_eq!(render(&diff("IMG_1.jpg", "IMG_x_1.jpg")), "IMG[+_x]_1.jpg");
+    }
+
+    #[test]
+    fn long_names_also_show_an_ambiguous_removal_at_the_first_place() {
+        let a = format!("{}txt", "x".repeat(600));
+        let b = format!("{}t", "x".repeat(600));
+        assert_eq!(render(&diff(&a, &b)), format!("{}[-xt]xt", "x".repeat(599)));
     }
 
     #[test]

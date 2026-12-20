@@ -3,7 +3,7 @@ members = ["crates/zrename-core", "crates/zrename-cli", "src-tauri"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 license = "GPL-3.0-only"
 authors = ["TheHolyOneZ"]
@@ -20,6 +20,7 @@ serde_json = "1"
 thiserror = "2"
 anyhow = "1"
 regex = "1"
+fancy-regex = "0.18"
 walkdir = "2"
 globset = "0.4"
 rayon = "1"

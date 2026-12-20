@@ -1,7 +1,7 @@
 use crate::error::Result;
 use crate::model::FileEntry;
+use crate::pattern::{self, Regex};
 use globset::{Glob, GlobSet, GlobSetBuilder};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -88,8 +88,8 @@ pub fn check_options(o: &ScanOptions) -> Option<FilterProblem> {
     if let Err(e) = build_globs(&o.exclude_globs) {
         return Some(problem("exclude_globs", e));
     }
-    if let Err(e) = Regex::new(o.name_regex.as_deref().unwrap_or("")) {
-        return Some(problem("name_regex", e.into()));
+    if let Err(e) = pattern::compile(o.name_regex.as_deref().unwrap_or("")) {
+        return Some(problem("name_regex", e));
     }
     None
 }
@@ -147,7 +147,7 @@ impl Filter {
                 .name_regex
                 .as_deref()
                 .filter(|s| !s.is_empty())
-                .map(Regex::new)
+                .map(pattern::compile)
                 .transpose()?,
             include_files: o.include_files,
             include_dirs: o.include_dirs,
@@ -180,7 +180,7 @@ impl Filter {
         }
 
         if let Some(re) = &self.name_re {
-            if !re.is_match(&name) {
+            if !pattern::is_match(re, &name) {
                 return false;
             }
         }
@@ -468,6 +468,19 @@ mod tests {
         let f = filter(o);
         assert!(f.matches(&e("S01E02 - pilot.mkv", false, 1)));
         assert!(!f.matches(&e("bloopers.mkv", false, 1)));
+    }
+
+    #[test]
+    fn a_name_regex_can_use_lookarounds() {
+        let o = ScanOptions {
+            name_regex: Some(r"^(?!draft_).*(?<=\.mkv)$".into()),
+            ..Default::default()
+        };
+        assert!(check_options(&o).is_none());
+        let f = filter(o);
+        assert!(f.matches(&e("final_cut.mkv", false, 1)));
+        assert!(!f.matches(&e("draft_cut.mkv", false, 1)));
+        assert!(!f.matches(&e("final_cut.mp4", false, 1)));
     }
 
     #[test]

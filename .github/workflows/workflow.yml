@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version for the draft release tag, e.g. 0.1.5'
+        description: 'Version for the draft release tag, e.g. 0.1.6'
         required: true
-        default: '0.1.5'
+        default: '0.1.6'
       draft_release:
         description: 'Also attach the installers to a draft release'
         type: boolean

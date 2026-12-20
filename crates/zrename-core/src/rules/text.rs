@@ -1,8 +1,9 @@
 use super::{CompiledRule, RenameCtx};
 use crate::error::{CoreError, Result};
-use crate::model::{FileEntry, InsertAt, RemoveWhat, Scope};
+use crate::model::{InsertAt, RemoveWhat, Scope};
+use crate::pattern::{self, Regex};
 use crate::tokens::{self, Segment, TokenCtx};
-use regex::Regex;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -43,10 +44,9 @@ impl Replace {
     ) -> Result<Self> {
         let matcher = match (regex, case_sensitive) {
             _ if find.is_empty() => Matcher::Literal(String::new()),
-            (true, true) => Matcher::Regex(Regex::new(find)?),
-            (true, false) => Matcher::Regex(Regex::new(&format!("(?i){find}"))?),
+            (true, _) => Matcher::Regex(pattern::compile_case(find, case_sensitive)?),
             (false, true) => Matcher::Literal(find.to_string()),
-            (false, false) => Matcher::Regex(Regex::new(&format!("(?i){}", regex::escape(find)))?),
+            (false, false) => Matcher::Regex(pattern::compile_case(&regex::escape(find), false)?),
         };
         Ok(Self {
             matcher,
@@ -71,13 +71,19 @@ impl CompiledRule for Replace {
         let all = self.all;
         match &self.matcher {
             Matcher::Regex(re) => {
+                let failed = Cell::new(false);
                 ctx.map_scoped(scope, |s| {
-                    if all {
-                        re.replace_all(s, replacement.as_str()).into_owned()
-                    } else {
-                        re.replace(s, replacement.as_str()).into_owned()
+                    match pattern::replace(re, s, &replacement, all) {
+                        Ok(out) => out.into_owned(),
+                        Err(_) => {
+                            failed.set(true);
+                            s.to_string()
+                        }
                     }
                 });
+                if failed.get() {
+                    ctx.skip = Some("the regex took too long on this name".into());
+                }
             }
             Matcher::Literal(needle) => {
                 if needle.is_empty() {
@@ -287,9 +293,7 @@ impl CompiledRule for Template {
     fn apply(&self, ctx: &mut RenameCtx) -> Result<()> {
         let rendered = ctx.render_template(&self.segments);
         if self.scope.stem && self.scope.ext {
-            let (stem, ext) = FileEntry::split_name(&rendered);
-            ctx.stem = stem;
-            ctx.ext = ext;
+            ctx.set_file_name(&rendered);
         } else if self.scope.stem {
             ctx.stem = rendered;
         } else if self.scope.ext {
@@ -371,9 +375,7 @@ impl CompiledRule for CsvMap {
             return Ok(());
         };
         if self.match_full_name {
-            let (stem, ext) = FileEntry::split_name(new);
-            ctx.stem = stem;
-            ctx.ext = ext;
+            ctx.set_file_name(new);
         } else {
             ctx.stem = new.clone();
         }
@@ -384,7 +386,7 @@ impl CompiledRule for CsvMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::FsProfile;
+    use crate::model::{FileEntry, FsProfile};
     use crate::tokens::NullProvider;
 
     fn entry(name: &str) -> FileEntry {

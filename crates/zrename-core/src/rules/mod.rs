@@ -67,6 +67,14 @@ impl<'a> RenameCtx<'a> {
     }
 
     pub fn map_scoped(&mut self, scope: Scope, f: impl Fn(&str) -> String) {
+        if scope.as_one() {
+            let before = self.file_name();
+            let after = f(&before);
+            if after != before {
+                self.set_file_name(&after);
+            }
+            return;
+        }
         if scope.stem {
             self.stem = f(&self.stem);
         }
@@ -91,6 +99,17 @@ impl<'a> RenameCtx<'a> {
 
     pub fn file_name(&self) -> String {
         FileEntry::join_name(&self.stem, self.ext.as_deref())
+    }
+
+    pub fn set_file_name(&mut self, name: &str) {
+        if self.entry.is_dir {
+            self.stem = name.to_string();
+            self.ext = None;
+        } else {
+            let (stem, ext) = FileEntry::split_name(name);
+            self.stem = stem;
+            self.ext = ext;
+        }
     }
 }
 
