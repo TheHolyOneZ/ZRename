@@ -344,7 +344,7 @@ pub struct RuleSpec {
     pub kind: RuleKind,
 }
 
-fn new_id() -> String {
+pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 

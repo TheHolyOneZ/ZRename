@@ -1,61 +1,75 @@
+import { LANGUAGES, languageName, systemLanguage, useT, type LanguageChoice } from "../lib/i18n";
 import { useSessionStore } from "../store/useSessionStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { THEMES } from "../types";
 import { Modal } from "./Modal";
-import { Select, TextField, Toggle } from "./ui";
+import { Rich, Select, TextField, Toggle } from "./ui";
 
 export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const s = useSettingsStore();
   const { caps, setScanOptions, scanOptions, setLongPaths, setMissingToken, setPlaceholder } = useSessionStore();
   const longPaths = s.longPaths;
   const setLongPathsSetting = s.set;
 
   return (
-    <Modal open={open} onClose={onClose} title="Settings" width={480}>
+    <Modal open={open} onClose={onClose} title={t("settings")} width={480}>
       <div className="flex flex-col gap-5">
-        <Section label="Theme">
+        <Section label={t("set_language")}>
+          <Select
+            value={s.language}
+            ariaLabel={t("set_language")}
+            onChange={(v) => s.setLanguage(v)}
+            options={[
+              { value: "auto", label: t("set_language_auto", { name: languageName(systemLanguage()) }) },
+              ...LANGUAGES.map((l) => ({ value: l.id as LanguageChoice, label: l.name })),
+            ]}
+          />
+        </Section>
+
+        <Section label={t("set_theme")}>
           <div className="grid grid-cols-2 gap-1.5">
-            {THEMES.map((t) => (
+            {THEMES.map((theme) => (
               <button
-                key={t.id}
+                key={theme.id}
                 className="btn justify-center"
                 style={
-                  s.theme === t.id
+                  s.theme === theme.id
                     ? { borderColor: "var(--accent)", background: "var(--accent-soft)" }
                     : undefined
                 }
-                onClick={() => s.setTheme(t.id)}
+                onClick={() => s.setTheme(theme.id)}
               >
-                {t.label}
+                {theme.label}
               </button>
             ))}
           </div>
         </Section>
 
-        <Section label="Preview">
+        <Section label={t("preview")}>
           <Check
-            label="Comfortable row height"
-            hint="34 px rows instead of 26."
+            label={t("set_comfortable")}
+            hint={t("set_comfortable_hint")}
             checked={s.comfortable}
             onChange={(v) => s.set("comfortable", v)}
           />
           <Check
-            label="Sort collisions to the top"
+            label={t("set_collisions")}
             checked={s.collisionsFirst}
             onChange={(v) => s.set("collisionsFirst", v)}
           />
         </Section>
 
-        <Section label="Safety">
+        <Section label={t("set_safety")}>
           <Check
-            label="Paranoid mode"
-            hint="Hardlink every original into a temporary directory before renaming. Costs nothing on the same filesystem."
+            label={t("set_paranoid")}
+            hint={t("set_paranoid_hint")}
             checked={s.paranoid}
             onChange={(v) => s.set("paranoid", v)}
           />
           <Check
-            label="Allow paths past the platform limit"
-            hint="Windows caps paths at 260 characters for most software. ZRename itself reaches past it, so this is on by default; turn it off to be warned about names other tools would not open."
+            label={t("set_long_paths")}
+            hint={t("set_long_paths_hint")}
             checked={longPaths}
             onChange={(v) => {
               setLongPathsSetting("longPaths", v);
@@ -63,40 +77,40 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             }}
           />
           <Check
-            label="Follow symlinks when scanning"
-            hint="Off by default: a link loop would otherwise be walked forever."
+            label={t("set_symlinks")}
+            hint={t("set_symlinks_hint")}
             checked={scanOptions.follow_symlinks}
             onChange={(v) => setScanOptions({ follow_symlinks: v })}
           />
         </Section>
 
-        <Section label="Tokens">
+        <Section label={t("set_tokens")}>
           <label className="flex flex-col gap-1.5">
             <span className="text-[11.5px]" style={{ color: "var(--text-2)" }}>
-              When a file has no value for a token
+              {t("set_missing")}
             </span>
             <Select
               value={s.missingToken}
-              ariaLabel="When a file has no value for a token"
+              ariaLabel={t("set_missing")}
               onChange={(v) => {
                 s.set("missingToken", v as never);
                 setMissingToken(v as never);
               }}
               options={[
-                { value: "placeholder", label: "Use the stand-in", hint: "Rename it anyway" },
-                { value: "skip", label: "Leave the file alone", hint: "A photo with no date keeps its name" },
+                { value: "placeholder", label: t("set_missing_use"), hint: t("set_missing_use_hint") },
+                { value: "skip", label: t("set_missing_skip"), hint: t("set_missing_skip_hint") },
               ]}
             />
           </label>
 
           <label className="flex items-center gap-2">
             <span className="text-[11.5px] flex-1" style={{ color: "var(--text-2)" }}>
-              Stand-in when a token has no value
+              {t("set_stand_in")}
             </span>
             <TextField
               mono
               width={90}
-              ariaLabel="Stand-in for an unresolved token"
+              ariaLabel={t("set_stand_in")}
               value={s.placeholder}
               onChange={(v) => {
                 s.set("placeholder", v);
@@ -104,22 +118,15 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
               }}
             />
           </label>
-          <p className="text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
-            Video tokens need <code className="mono">ffprobe</code>:{" "}
-            {caps?.ffprobe ? (
-              <span style={{ color: "var(--ok)" }}>found on this machine.</span>
-            ) : (
-              <span style={{ color: "var(--warn)" }}>
-                not found, so <code className="mono">%video:…%</code> resolves to the stand-in.
-              </span>
-            )}
+          <p className="text-[11px] leading-snug" style={{ color: caps?.ffprobe ? "var(--ok)" : "var(--warn)" }}>
+            <Rich text={caps?.ffprobe ? t("set_ffprobe_found") : t("set_ffprobe_missing")} />
           </p>
         </Section>
 
         {caps && (
-          <Section label="Files">
-            <Path label="Presets" value={caps.presetDir} />
-            <Path label="Undo journal" value={caps.journalDir} />
+          <Section label={t("set_files")}>
+            <Path label={t("set_presets")} value={caps.presetDir} />
+            <Path label={t("set_journal")} value={caps.journalDir} />
           </Section>
         )}
       </div>

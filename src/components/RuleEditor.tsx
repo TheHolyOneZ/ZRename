@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { CheckCircle2, XCircle } from "lucide-react";
-import { RULE_LABELS, ruleTitle } from "../lib/rules";
+import { useT } from "../lib/i18n";
+import { explain } from "../lib/i18n/engine";
+import { ruleLabel, ruleTitle, styleLabel } from "../lib/rules";
 import { api } from "../lib/tauri";
 import { inHome } from "../lib/home";
 import { useRuleStore } from "../store/useRuleStore";
 import { useSessionStore } from "../store/useSessionStore";
 import { usePreviewStore } from "../store/usePreviewStore";
 import type { CaseStyle, RegexTest, RuleSpec, SortKey } from "../types";
-import { Checkbox, Select as UiSelect, TextField, type Option } from "./ui";
+import { Checkbox, Rich, Select as UiSelect, TextField, type Option } from "./ui";
 
 export function RuleEditor({ rule }: { rule: RuleSpec }) {
+  const t = useT();
   const update = useRuleStore((s) => s.update);
   const set = (patch: Partial<RuleSpec>) => update(rule.id, patch);
   const problem = useSessionStore(
@@ -21,17 +24,13 @@ export function RuleEditor({ rule }: { rule: RuleSpec }) {
     <div className="flex flex-col gap-2.5 px-3 py-2.5">
       <div className="flex items-center justify-between">
         <span className="label truncate min-w-0" title={ruleTitle(rule)}>
-          Rule · {ruleTitle(rule)}
-          {rule.label?.trim() && ` · ${RULE_LABELS[rule.kind]}`}
+          {t("edit_rule", { name: ruleTitle(rule) })}
+          {rule.label?.trim() && ` · ${ruleLabel(rule.kind)}`}
         </span>
         <ScopePicker rule={rule} set={set} />
       </div>
       {rule.scope.stem && rule.scope.ext && SCOPED.has(rule.kind) && (
-        <Hint>
-          {rule.scope.whole
-            ? "The rule sees the whole file name, dot included, so a pattern can reach across the dot."
-            : "Name and extension are changed one after the other. Tick as one to treat the whole file name, dot included, as one text."}
-        </Hint>
+        <Hint text={t(rule.scope.whole ? "edit_whole_hint" : "edit_parts_hint")} />
       )}
 
       <Body rule={rule} set={set} />
@@ -39,7 +38,7 @@ export function RuleEditor({ rule }: { rule: RuleSpec }) {
       {problem && rule.kind === "csv_map" && rule.enabled && rule.path !== "" && (
         <div className="flex items-start gap-1.5 text-[11.5px]" style={{ color: "var(--collision)" }}>
           <XCircle size={13} className="shrink-0 mt-[1px]" />
-          <span>{problem}</span>
+          <span>{explain(problem)}</span>
         </div>
       )}
 
@@ -52,6 +51,7 @@ const PROTECTABLE = new Set<RuleSpec["kind"]>(["replace", "case", "remove", "tri
 const SCOPED = new Set<RuleSpec["kind"]>(["replace", "case", "insert", "remove", "trim", "number", "sanitise"]);
 
 function LeaveAlone({ rule, set }: { rule: RuleSpec; set: Setter }) {
+  const t = useT();
   const joined = (rule.protect ?? []).join(", ");
   const [text, setText] = useState(joined);
 
@@ -61,7 +61,7 @@ function LeaveAlone({ rule, set }: { rule: RuleSpec; set: Setter }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <Row label="Leave alone">
+      <Row label={t("edit_leave_alone")}>
         <Text
           value={text}
           mono
@@ -77,33 +77,28 @@ function LeaveAlone({ rule, set }: { rule: RuleSpec; set: Setter }) {
           }}
         />
       </Row>
-      <Hint>
-        Text this rule must not change. Separate entries with commas; <code className="mono">*</code> matches
-        anything, so <code className="mono">[*]</code> keeps every bracketed part as it is. Letter case is
-        ignored when matching.
-      </Hint>
+      <Hint text={t("edit_leave_alone_hint")} />
     </div>
   );
 }
 
+const STYLES: CaseStyle[] = ["lower", "upper", "title", "sentence", "camel", "pascal", "snake", "kebab"];
+
 type Setter = (patch: Partial<RuleSpec>) => void;
 
 function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
+  const t = useT();
   switch (rule.kind) {
     case "replace":
       return <ReplaceForm rule={rule} set={set} />;
 
     case "case":
       return (
-        <Row label="Style">
+        <Row label={t("edit_style")}>
           <Select
             value={rule.style}
             onChange={(v) => set({ style: v as CaseStyle } as Partial<RuleSpec>)}
-            options={[
-              ["lower", "lowercase"], ["upper", "UPPERCASE"], ["title", "Title Case"],
-              ["sentence", "Sentence case"], ["camel", "camelCase"], ["pascal", "PascalCase"],
-              ["snake", "snake_case"], ["kebab", "kebab-case"],
-            ]}
+            options={STYLES.map((s) => [s, styleLabel(s)])}
           />
         </Row>
       );
@@ -111,8 +106,8 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
     case "insert":
       return (
         <>
-          <Row label="Text">
-            <Text value={rule.text} onChange={(v) => set({ text: v } as Partial<RuleSpec>)} placeholder="text or %token%" mono />
+          <Row label={t("edit_text")}>
+            <Text value={rule.text} onChange={(v) => set({ text: v } as Partial<RuleSpec>)} placeholder={t("edit_text_placeholder")} mono />
           </Row>
           <PositionPicker rule={rule} set={set} />
         </>
@@ -124,9 +119,9 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
     case "trim":
       return (
         <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-          <Check label="Surrounding whitespace" checked={rule.whitespace} onChange={(v) => set({ whitespace: v } as Partial<RuleSpec>)} />
-          <Check label="Collapse runs of spaces" checked={rule.collapse_spaces} onChange={(v) => set({ collapse_spaces: v } as Partial<RuleSpec>)} />
-          <Row label="Also trim" inline>
+          <Check label={t("edit_trim_whitespace")} checked={rule.whitespace} onChange={(v) => set({ whitespace: v } as Partial<RuleSpec>)} />
+          <Check label={t("edit_trim_collapse")} checked={rule.collapse_spaces} onChange={(v) => set({ collapse_spaces: v } as Partial<RuleSpec>)} />
+          <Row label={t("edit_trim_also")} inline>
             <Text value={rule.chars} onChange={(v) => set({ chars: v } as Partial<RuleSpec>)} placeholder="_-." mono width={90} />
           </Row>
         </div>
@@ -136,29 +131,29 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
       return (
         <>
           <div className="flex flex-wrap gap-x-4 gap-y-2 items-end">
-            <Row label="Start" inline>
+            <Row label={t("edit_start")} inline>
               <Num value={rule.start} onChange={(v) => set({ start: v } as Partial<RuleSpec>)} width={64} />
             </Row>
-            <Row label="Step" inline>
+            <Row label={t("edit_step")} inline>
               <Num value={rule.step} onChange={(v) => set({ step: v } as Partial<RuleSpec>)} width={64} />
             </Row>
-            <Row label="Padding" inline>
+            <Row label={t("edit_padding")} inline>
               <Num value={rule.pad} min={1} max={12} onChange={(v) => set({ pad: v } as Partial<RuleSpec>)} width={64} />
             </Row>
-            <Row label="Order by" inline>
+            <Row label={t("edit_order")} inline>
               <Select
                 value={rule.sort}
                 onChange={(v) => set({ sort: v as SortKey } as Partial<RuleSpec>)}
                 options={[
-                  ["natural", "Name (natural)"], ["name", "Name (exact)"], ["size", "Size"],
-                  ["modified", "Modified"], ["created", "Created"], ["scan", "Scan order"],
+                  ["natural", t("order_natural")], ["name", t("order_name")], ["size", t("order_size")],
+                  ["modified", t("order_modified")], ["created", t("order_created")], ["scan", t("order_scan")],
                 ]}
               />
             </Row>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-            <Check label="Restart in each folder" checked={rule.reset_per_folder} onChange={(v) => set({ reset_per_folder: v } as Partial<RuleSpec>)} />
-            <Check label="Descending" checked={rule.descending} onChange={(v) => set({ descending: v } as Partial<RuleSpec>)} />
+            <Check label={t("edit_restart")} checked={rule.reset_per_folder} onChange={(v) => set({ reset_per_folder: v } as Partial<RuleSpec>)} />
+            <Check label={t("edit_descending")} checked={rule.descending} onChange={(v) => set({ descending: v } as Partial<RuleSpec>)} />
           </div>
           <PositionPicker rule={rule} set={set} />
         </>
@@ -167,15 +162,15 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
     case "extension":
       return (
         <div className="flex flex-wrap gap-x-4 gap-y-2 items-end">
-          <Row label="Do" inline>
+          <Row label={t("edit_do")} inline>
             <Select
               value={rule.mode}
               onChange={(v) => set({ mode: v, ...(v === "set" || v === "fill" ? { ext: "ext" in rule ? rule.ext : "" } : {}) } as Partial<RuleSpec>)}
-              options={[["lower", "lowercase"], ["upper", "UPPERCASE"], ["set", "Set to…"], ["fill", "Set when missing"], ["remove", "Remove"]]}
+              options={[["lower", t("style_lower")], ["upper", t("style_upper")], ["set", t("ext_set")], ["fill", t("ext_fill")], ["remove", t("ext_remove")]]}
             />
           </Row>
           {(rule.mode === "set" || rule.mode === "fill") && (
-            <Row label="Extension" inline>
+            <Row label={t("edit_extension")} inline>
               <Text value={rule.ext} onChange={(v) => set({ ext: v } as Partial<RuleSpec>)} placeholder="jpg" mono width={90} />
             </Row>
           )}
@@ -186,22 +181,22 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
       return (
         <>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-            <Check label="Remove illegal characters" checked={rule.illegal} onChange={(v) => set({ illegal: v } as Partial<RuleSpec>)} />
-            <Check label="Transliterate to ASCII" checked={rule.transliterate} onChange={(v) => set({ transliterate: v } as Partial<RuleSpec>)} />
-            <Check label="Collapse spaces" checked={rule.collapse_spaces} onChange={(v) => set({ collapse_spaces: v } as Partial<RuleSpec>)} />
-            <Check label="Trim trailing dots and spaces" checked={rule.trim_dots_spaces} onChange={(v) => set({ trim_dots_spaces: v } as Partial<RuleSpec>)} />
+            <Check label={t("edit_illegal")} checked={rule.illegal} onChange={(v) => set({ illegal: v } as Partial<RuleSpec>)} />
+            <Check label={t("edit_transliterate")} checked={rule.transliterate} onChange={(v) => set({ transliterate: v } as Partial<RuleSpec>)} />
+            <Check label={t("edit_collapse")} checked={rule.collapse_spaces} onChange={(v) => set({ collapse_spaces: v } as Partial<RuleSpec>)} />
+            <Check label={t("edit_trim_dots")} checked={rule.trim_dots_spaces} onChange={(v) => set({ trim_dots_spaces: v } as Partial<RuleSpec>)} />
           </div>
-          <Row label="Replace illegal characters with">
+          <Row label={t("edit_illegal_with")}>
             <Text value={rule.replacement} onChange={(v) => set({ replacement: v } as Partial<RuleSpec>)} mono width={70} />
           </Row>
-          <Hint>Judged against the filesystem the files are on, so a FAT32 stick is cleaned more strictly than an ext4 disk.</Hint>
+          <Hint text={t("edit_sanitise_hint")} />
         </>
       );
 
     case "template":
       return (
         <>
-          <Row label="Name template">
+          <Row label={t("edit_template")}>
             <Text value={rule.template} onChange={(v) => set({ template: v } as Partial<RuleSpec>)} placeholder="%exif:DateTimeOriginal:%Y-%m-%d%_%counter:3%" mono />
           </Row>
           <TokenHelp />
@@ -211,19 +206,19 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
     case "move_into":
       return (
         <>
-          <Row label="Subfolder template">
+          <Row label={t("edit_subfolder")}>
             <Text value={rule.template} onChange={(v) => set({ template: v } as Partial<RuleSpec>)} placeholder="%exif:DateTimeOriginal:%Y%/%exif:DateTimeOriginal:%m%" mono />
           </Row>
-          <Hint>Folders are created as needed. A leading <code>/</code> or <code>..</code> is ignored, so files stay under their current folder.</Hint>
+          <Hint text={t("edit_subfolder_hint")} />
         </>
       );
 
     case "csv_map":
       return (
         <>
-          <Row label="Mapping file">
+          <Row label={t("edit_mapping")}>
             <div className="flex gap-1.5 flex-1">
-              <Text value={rule.path} onChange={(v) => set({ path: v } as Partial<RuleSpec>)} placeholder="old,new per line" mono />
+              <Text value={rule.path} onChange={(v) => set({ path: v } as Partial<RuleSpec>)} placeholder={t("edit_mapping_placeholder")} mono />
               <button
                 className="btn shrink-0"
                 onClick={async () => {
@@ -235,18 +230,19 @@ function Body({ rule, set }: { rule: RuleSpec; set: Setter }) {
                   if (typeof p === "string") set({ path: p } as Partial<RuleSpec>);
                 }}
               >
-                Browse
+                {t("browse")}
               </button>
             </div>
           </Row>
-          <Check label="Match the whole filename, not just the name part" checked={rule.match_full_name} onChange={(v) => set({ match_full_name: v } as Partial<RuleSpec>)} />
-          <Hint>Files missing from the list are left alone.</Hint>
+          <Check label={t("edit_mapping_whole")} checked={rule.match_full_name} onChange={(v) => set({ match_full_name: v } as Partial<RuleSpec>)} />
+          <Hint text={t("edit_mapping_hint")} />
         </>
       );
   }
 }
 
 function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" }>; set: Setter }) {
+  const t = useT();
   const sample = usePreviewStore((s) => s.selectedRow);
   const [test, setTest] = useState<RegexTest | null>(null);
 
@@ -280,22 +276,22 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
 
   return (
     <>
-      <Row label="Find">
+      <Row label={t("edit_find")}>
         <Text
           value={rule.find}
           onChange={(v) => set({ find: v } as Partial<RuleSpec>)}
-          placeholder={rule.regex ? "^IMG_(\\d+)" : "text to find"}
+          placeholder={rule.regex ? "^IMG_(\\d+)" : t("edit_find_placeholder")}
           mono
           invalid={test?.valid === false}
         />
       </Row>
-      <Row label="Replace with">
-        <Text value={rule.with} onChange={(v) => set({ with: v } as Partial<RuleSpec>)} placeholder={rule.regex ? "shot-$1" : "replacement"} mono />
+      <Row label={t("edit_with")}>
+        <Text value={rule.with} onChange={(v) => set({ with: v } as Partial<RuleSpec>)} placeholder={rule.regex ? "shot-$1" : t("edit_with_placeholder")} mono />
       </Row>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-        <Check label="Regex" checked={rule.regex} onChange={(v) => set({ regex: v } as Partial<RuleSpec>)} />
-        <Check label="Case sensitive" checked={rule.case_sensitive} onChange={(v) => set({ case_sensitive: v } as Partial<RuleSpec>)} />
-        <Check label="Replace every match" checked={rule.all} onChange={(v) => set({ all: v } as Partial<RuleSpec>)} />
+        <Check label={t("edit_regex")} checked={rule.regex} onChange={(v) => set({ regex: v } as Partial<RuleSpec>)} />
+        <Check label={t("edit_case_sensitive")} checked={rule.case_sensitive} onChange={(v) => set({ case_sensitive: v } as Partial<RuleSpec>)} />
+        <Check label={t("edit_every_match")} checked={rule.all} onChange={(v) => set({ all: v } as Partial<RuleSpec>)} />
       </div>
 
       {rule.regex && rule.find !== "" && (
@@ -306,10 +302,10 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
           {test?.valid === false ? (
             <div className="flex items-start gap-1.5" style={{ color: "var(--collision)" }}>
               <XCircle size={13} className="shrink-0 mt-[1px]" />
-              <span>Not a valid regex yet: {test.error}</span>
+              <span>{t("test_invalid", { why: explain(test.error ?? "") })}</span>
             </div>
           ) : !sampleName ? (
-            <span style={{ color: "var(--text-3)" }}>Select a row in the preview to test against it.</span>
+            <span style={{ color: "var(--text-3)" }}>{t("test_pick_row")}</span>
           ) : (
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5">
@@ -319,17 +315,17 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
                   <XCircle size={13} style={{ color: "var(--text-3)" }} className="shrink-0" />
                 )}
                 <span style={{ color: "var(--text-3)" }}>
-                  {test?.matched ? "matches" : "no match on"}
+                  {test?.matched ? t("test_matches") : t("test_no_match")}
                 </span>
                 <span className="mono truncate">{sampleName}</span>
               </div>
 
               {test?.matched && test.groups.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 ml-[19px]">
-                  <span style={{ color: "var(--text-3)" }}>groups:</span>
+                  <span style={{ color: "var(--text-3)" }}>{t("test_groups")}</span>
                   {test.groups.map((g, i) => (
                     <span key={i} className="chip mono">
-                      ${i + 1} = {g === "" ? "(empty)" : g}
+                      ${i + 1} = {g === "" ? t("test_empty") : g}
                     </span>
                   ))}
                 </div>
@@ -337,7 +333,7 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
 
               {test?.matched && test.preview != null && (
                 <div className="flex items-center gap-1.5 ml-[19px]">
-                  <span style={{ color: "var(--text-3)" }}>result:</span>
+                  <span style={{ color: "var(--text-3)" }}>{t("test_result")}</span>
                   <span className="mono truncate" style={{ color: "var(--added)" }}>{test.preview}</span>
                 </div>
               )}
@@ -350,9 +346,10 @@ function ReplaceForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "replace" 
 }
 
 function RemoveForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "remove" }>; set: Setter }) {
+  const t = useT();
   return (
     <>
-      <Row label="Remove">
+      <Row label={t("edit_remove")}>
         <Select
           value={rule.what}
           onChange={(v) => {
@@ -364,38 +361,38 @@ function RemoveForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "remove" }>
             set(base as Partial<RuleSpec>);
           }}
           options={[
-            ["chars", "These characters"], ["word", "This text"], ["range", "A range of positions"],
-            ["digits", "Every digit"], ["duplicates", "Repeated text"],
+            ["chars", t("remove_chars")], ["word", t("remove_word")], ["range", t("remove_range")],
+            ["digits", t("remove_digits")], ["duplicates", t("remove_repeats")],
           ]}
         />
       </Row>
 
       {rule.what === "chars" && (
-        <Row label="Characters">
+        <Row label={t("edit_characters")}>
           <Text value={rule.chars} onChange={(v) => set({ chars: v } as Partial<RuleSpec>)} placeholder="-_()" mono width={140} />
         </Row>
       )}
       {rule.what === "word" && (
         <>
-          <Row label="Text">
+          <Row label={t("edit_text")}>
             <Text value={rule.word} onChange={(v) => set({ word: v } as Partial<RuleSpec>)} placeholder=" copy" mono />
           </Row>
-          <Check label="Remove every occurrence" checked={rule.all} onChange={(v) => set({ all: v } as Partial<RuleSpec>)} />
+          <Check label={t("edit_remove_every")} checked={rule.all} onChange={(v) => set({ all: v } as Partial<RuleSpec>)} />
         </>
       )}
       {rule.what === "range" && (
         <div className="flex gap-4 items-end">
-          <Row label="From" inline>
+          <Row label={t("edit_from")} inline>
             <Num value={rule.from} onChange={(v) => set({ from: v } as Partial<RuleSpec>)} width={70} />
           </Row>
-          <Row label="To" inline>
+          <Row label={t("edit_to")} inline>
             <Num value={rule.to} onChange={(v) => set({ to: v } as Partial<RuleSpec>)} width={70} />
           </Row>
-          <Hint>Counts characters. A negative number counts back from the end.</Hint>
+          <Hint text={t("edit_range_hint")} />
         </div>
       )}
       {rule.what === "duplicates" && (
-        <Row label="Collapse repeats of">
+        <Row label={t("edit_repeats_of")}>
           <Text value={rule.text} onChange={(v) => set({ text: v } as Partial<RuleSpec>)} mono width={90} />
         </Row>
       )}
@@ -404,10 +401,11 @@ function RemoveForm({ rule, set }: { rule: Extract<RuleSpec, { kind: "remove" }>
 }
 
 function PositionPicker({ rule, set }: { rule: RuleSpec; set: Setter }) {
+  const t = useT();
   if (!("at" in rule)) return null;
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-2 items-end">
-      <Row label="Position" inline>
+      <Row label={t("edit_position")} inline>
         <Select
           value={rule.at}
           onChange={(v) => {
@@ -416,20 +414,20 @@ function PositionPicker({ rule, set }: { rule: RuleSpec; set: Setter }) {
             if (v === "before" || v === "after") Object.assign(base, { marker: "", all: false });
             set(base as Partial<RuleSpec>);
           }}
-          options={[["suffix", "At the end"], ["prefix", "At the start"], ["index", "At position…"], ["before", "Before a marker"], ["after", "After a marker"]]}
+          options={[["suffix", t("pos_suffix")], ["prefix", t("pos_prefix")], ["index", t("pos_index")], ["before", t("pos_before")], ["after", t("pos_after")]]}
         />
       </Row>
       {rule.at === "index" && (
-        <Row label="Index" inline>
+        <Row label={t("edit_index")} inline>
           <Num value={rule.index} onChange={(v) => set({ index: v } as Partial<RuleSpec>)} width={70} />
         </Row>
       )}
       {(rule.at === "before" || rule.at === "after") && (
         <>
-          <Row label="Marker" inline>
+          <Row label={t("edit_marker")} inline>
             <Text value={rule.marker} onChange={(v) => set({ marker: v } as Partial<RuleSpec>)} mono width={100} />
           </Row>
-          <Check label="Every occurrence" checked={rule.all} onChange={(v) => set({ all: v } as Partial<RuleSpec>)} />
+          <Check label={t("edit_every")} checked={rule.all} onChange={(v) => set({ all: v } as Partial<RuleSpec>)} />
         </>
       )}
     </div>
@@ -437,23 +435,24 @@ function PositionPicker({ rule, set }: { rule: RuleSpec; set: Setter }) {
 }
 
 function ScopePicker({ rule, set }: { rule: RuleSpec; set: Setter }) {
+  const t = useT();
   const { stem, ext } = rule.scope;
   const whole = !!rule.scope.whole;
   return (
     <div className="flex items-center gap-3 shrink-0">
-      <span className="text-[10.5px]" style={{ color: "var(--text-3)" }}>apply to</span>
+      <span className="text-[10.5px]" style={{ color: "var(--text-3)" }}>{t("edit_apply_to")}</span>
       <Check
-        label="name"
+        label={t("scope_name")}
         checked={stem}
         onChange={(v) => set({ scope: { stem: v, ext, whole: v && whole } })}
       />
       <Check
-        label="extension"
+        label={t("scope_ext")}
         checked={ext}
         onChange={(v) => set({ scope: { stem, ext: v, whole: v && whole } })}
       />
       {stem && ext && SCOPED.has(rule.kind) && (
-        <Check label="as one" checked={whole} onChange={(v) => set({ scope: { stem, ext, whole: v } })} />
+        <Check label={t("edit_as_one")} checked={whole} onChange={(v) => set({ scope: { stem, ext, whole: v } })} />
       )}
     </div>
   );
@@ -541,10 +540,10 @@ function Check({
   return <Checkbox checked={checked} onChange={onChange} label={label} />;
 }
 
-function Hint({ children }: { children: React.ReactNode }) {
+function Hint({ text }: { text: string }) {
   return (
     <p className="text-[11px] leading-snug" style={{ color: "var(--text-3)" }}>
-      {children}
+      <Rich text={text} />
     </p>
   );
 }

@@ -1,9 +1,10 @@
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { formatCount } from "../lib/format";
+import { tn, useT } from "../lib/i18n";
 import { useSessionStore } from "../store/useSessionStore";
 
 export function ScanProgress() {
+  const t = useT();
   const scanning = useSessionStore((s) => s.scanning);
   const scanned = useSessionStore((s) => s.scanned);
   const [shown, setShown] = useState(false);
@@ -43,10 +44,10 @@ export function ScanProgress() {
       >
         <Loader2 size={18} className="animate-spin shrink-0" style={{ color: "var(--accent)" }} />
         <div className="flex flex-col">
-          <span className="text-[12.5px] font-semibold">Reading the folder…</span>
+          <span className="text-[12.5px] font-semibold">{t("scan_title")}</span>
           <span className="text-[11.5px] tabular-nums" style={{ color: "var(--text-3)" }}>
-            {scanned > 0 ? `${formatCount(scanned)} items checked` : "Waiting for the first files"}
-            {secs >= 2 && ` · ${secs}s`}
+            {scanned > 0 ? tn("scan_checked", scanned) : t("scan_waiting")}
+            {secs >= 2 && ` · ${t("scan_seconds", { n: secs })}`}
           </span>
         </div>
       </div>

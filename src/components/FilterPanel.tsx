@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { dateText, parseDate, parseList, parseSize, sizeText } from "../lib/format";
+import { useT } from "../lib/i18n";
+import { explain } from "../lib/i18n/engine";
 import { useSessionStore } from "../store/useSessionStore";
 import type { FilterProblem } from "../types";
 import { Checkbox, Select, TextField } from "./ui";
 
 export function FilterPanel() {
+  const t = useT();
   const { scanOptions, setScanOptions, filterProblem, conflict, setConflict } = useSessionStore();
   const [open, setOpen] = useState(true);
   const [wantMore, setMore] = useState(
@@ -17,7 +20,7 @@ export function FilterPanel() {
       ].some((v) => v !== null),
   );
   const wrong = (field: FilterProblem["field"]) =>
-    filterProblem?.field === field ? filterProblem.message : undefined;
+    filterProblem?.field === field ? explain(filterProblem.message) : undefined;
   const more = wantMore || !!wrong("include_globs") || !!wrong("name_regex");
 
   const [minText, setMinText] = useDraft(scanOptions.min_size, parseSize, sizeText);
@@ -44,7 +47,7 @@ export function FilterPanel() {
     <div className="shrink-0" style={{ borderTop: "1px solid var(--border)" }}>
       <button className="w-full flex items-center gap-1 px-3 py-2" onClick={() => setOpen((v) => !v)}>
         {open ? <ChevronDown size={12} style={{ color: "var(--text-3)" }} /> : <ChevronRight size={12} style={{ color: "var(--text-3)" }} />}
-        <span className="label">Filters</span>
+        <span className="label">{t("filters")}</span>
         {active > 0 && (
           <span className="chip !py-0" style={{ color: "var(--accent)", borderColor: "var(--accent)" }}>
             {active}
@@ -54,7 +57,7 @@ export function FilterPanel() {
 
       {open && (
         <div className="px-3 pb-3 flex flex-col gap-2">
-          <Field label="Extensions">
+          <Field label={t("filter_extensions")}>
             <ListField
               placeholder="jpg, png, pdf"
               value={scanOptions.extensions}
@@ -62,7 +65,7 @@ export function FilterPanel() {
             />
           </Field>
 
-          <Field label="Exclude" problem={wrong("exclude_globs")}>
+          <Field label={t("filter_exclude")} problem={wrong("exclude_globs")}>
             <ListField
               placeholder="*.tmp, .git/*"
               value={scanOptions.exclude_globs}
@@ -72,26 +75,26 @@ export function FilterPanel() {
           </Field>
 
           <Check
-            label="Include subfolders"
+            label={t("filter_subfolders")}
             checked={scanOptions.recursive}
             onChange={(v) => setScanOptions({ recursive: v, max_depth: v ? scanOptions.max_depth : null })}
           />
 
           {scanOptions.recursive && (
-            <Field label="Depth limit">
+            <Field label={t("filter_depth")}>
               <TextField
                 type="number"
                 min={0}
                 width={80}
-                placeholder="all"
+                placeholder={t("filter_depth_all")}
                 value={scanOptions.max_depth ?? ""}
                 onChange={(v) => setScanOptions({ max_depth: v === "" ? null : Number(v) })}
               />
             </Field>
           )}
 
-          <Check label="Rename folders too" checked={scanOptions.include_dirs} onChange={(v) => setScanOptions({ include_dirs: v })} />
-          <Check label="Include hidden files" checked={scanOptions.include_hidden} onChange={(v) => setScanOptions({ include_hidden: v })} />
+          <Check label={t("filter_folders")} checked={scanOptions.include_dirs} onChange={(v) => setScanOptions({ include_dirs: v })} />
+          <Check label={t("filter_hidden")} checked={scanOptions.include_hidden} onChange={(v) => setScanOptions({ include_hidden: v })} />
 
           <button
             className="flex items-center gap-1 text-[11px] mt-0.5 self-start"
@@ -99,13 +102,13 @@ export function FilterPanel() {
             onClick={() => setMore(!more)}
           >
             {more ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            {more ? "Fewer filters" : "More filters"}
+            {more ? t("filter_fewer") : t("filter_more")}
           </button>
 
           {more && (
             <div className="flex flex-col gap-2 pl-1" style={{ borderLeft: "1px solid var(--border)" }}>
               <div className="pl-2 flex flex-col gap-2">
-                <Field label="Only these (glob)" problem={wrong("include_globs")}>
+                <Field label={t("filter_only")} problem={wrong("include_globs")}>
                   <ListField
                     placeholder="IMG_*, DSC_*"
                     value={scanOptions.include_globs}
@@ -114,7 +117,7 @@ export function FilterPanel() {
                   />
                 </Field>
 
-                <Field label="Name matches (regex)" problem={wrong("name_regex")}>
+                <Field label={t("filter_name")} problem={wrong("name_regex")}>
                   <TextField
                     mono
                     invalid={!!wrong("name_regex")}
@@ -125,7 +128,7 @@ export function FilterPanel() {
                 </Field>
 
                 <div className="flex gap-2">
-                  <Field label="Larger than">
+                  <Field label={t("filter_larger")}>
                     <TextField
                       mono
                       placeholder="1MB"
@@ -138,7 +141,7 @@ export function FilterPanel() {
                       }}
                     />
                   </Field>
-                  <Field label="Smaller than">
+                  <Field label={t("filter_smaller")}>
                     <TextField
                       mono
                       placeholder="500MB"
@@ -154,7 +157,7 @@ export function FilterPanel() {
                 </div>
 
                 <div className="flex gap-2">
-                  <Field label="Modified after">
+                  <Field label={t("filter_after")}>
                     <TextField
                       type="date"
                       invalid={after === undefined}
@@ -166,7 +169,7 @@ export function FilterPanel() {
                       }}
                     />
                   </Field>
-                  <Field label="Modified before">
+                  <Field label={t("filter_before")}>
                     <TextField
                       type="date"
                       invalid={before === undefined}
@@ -183,25 +186,23 @@ export function FilterPanel() {
             </div>
           )}
 
-          <Field label="When a name is taken">
+          <Field label={t("taken_label")}>
             <Select
               value={conflict}
               onChange={(v) => setConflict(v as never)}
-              ariaLabel="What to do when a name is taken"
+              ariaLabel={t("taken_aria")}
               options={[
-                { value: "stop", label: "Stop and report it", hint: "Nothing is renamed" },
-                { value: "skip", label: "Skip that file", hint: "Rename the rest" },
-                { value: "suffix", label: "Add (2), (3)…", hint: "Keep both" },
-                { value: "overwrite", label: "Overwrite it", hint: "Destroys what is there" },
+                { value: "stop", label: t("taken_stop"), hint: t("taken_stop_hint") },
+                { value: "skip", label: t("taken_skip"), hint: t("taken_skip_hint") },
+                { value: "suffix", label: t("taken_suffix"), hint: t("taken_suffix_hint") },
+                { value: "overwrite", label: t("taken_overwrite"), hint: t("taken_overwrite_hint") },
               ]}
             />
           </Field>
 
           {conflict === "overwrite" && (
             <p className="text-[10.5px] leading-snug" style={{ color: "var(--collision)" }}>
-              Overwriting destroys the file already at that name. It never applies
-              to two selected files wanting the same name — one of them would
-              simply be lost.
+              {t("taken_overwrite_warning")}
             </p>
           )}
         </div>
@@ -255,13 +256,14 @@ function ListField({
 function Field({
   label, problem, children,
 }: { label: string; problem?: string; children: React.ReactNode }) {
+  const t = useT();
   return (
     <label className="flex flex-col gap-1 min-w-0 flex-1">
       <span className="text-[10.5px]" style={{ color: "var(--text-3)" }}>{label}</span>
       {children}
       {problem && (
         <span className="text-[10.5px] leading-snug" style={{ color: "var(--collision)" }}>
-          Not valid yet: {problem}
+          {t("filter_problem", { why: problem })}
         </span>
       )}
     </label>

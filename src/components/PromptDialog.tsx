@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../lib/i18n";
 import { Modal } from "./Modal";
 import { TextField } from "./ui";
 
@@ -15,9 +16,10 @@ interface Props {
 }
 
 export function PromptDialog({
-  open, title, label, hint, initial = "", confirmLabel = "Save",
+  open, title, label, hint, initial = "", confirmLabel,
   placeholder, onCancel, onConfirm,
 }: Props) {
+  const t = useT();
   const [value, setValue] = useState(initial);
   const inputRef = useRef<HTMLDivElement>(null);
 
@@ -60,9 +62,9 @@ export function PromptDialog({
         )}
 
         <div className="flex justify-end gap-2 pt-1">
-          <button className="btn" onClick={onCancel}>Cancel</button>
+          <button className="btn" onClick={onCancel}>{t("cancel")}</button>
           <button className="btn btn-accent" disabled={!trimmed} onClick={submit}>
-            {confirmLabel}
+            {confirmLabel ?? t("save")}
           </button>
         </div>
       </div>

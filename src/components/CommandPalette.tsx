@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownLeft } from "lucide-react";
+import { keyNames, useT } from "../lib/i18n";
 
 export interface Command {
   id: string;
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function CommandPalette({ open, onClose, commands }: Props) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,7 +77,7 @@ export function CommandPalette({ open, onClose, commands }: Props) {
           ref={inputRef}
           className="zr-input w-full !border-0 !rounded-none !px-3.5 !py-3 text-[13px]"
           style={{ background: "transparent", borderBottom: "1px solid var(--border)" }}
-          placeholder="Type a command"
+          placeholder={t("cmd_placeholder")}
           value={query}
           spellCheck={false}
           onChange={(e) => setQuery(e.target.value)}
@@ -85,7 +87,7 @@ export function CommandPalette({ open, onClose, commands }: Props) {
         <div className="max-h-[340px] overflow-y-auto py-1">
           {matches.length === 0 ? (
             <div className="px-3.5 py-3 text-[12px]" style={{ color: "var(--text-3)" }}>
-              Nothing matches.
+              {t("cmd_nothing")}
             </div>
           ) : (
             matches.map((c, i) => (
@@ -106,7 +108,7 @@ export function CommandPalette({ open, onClose, commands }: Props) {
                     <div className="text-[11px] truncate" style={{ color: "var(--text-3)" }}>{c.hint}</div>
                   )}
                 </div>
-                {c.shortcut && <kbd className="chip mono !text-[10px]">{c.shortcut}</kbd>}
+                {c.shortcut && <kbd className="chip mono !text-[10px]">{keyNames(c.shortcut)}</kbd>}
                 {i === active && <CornerDownLeft size={12} style={{ color: "var(--text-3)" }} />}
               </button>
             ))

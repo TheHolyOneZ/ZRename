@@ -125,8 +125,6 @@ export interface Summary {
   reserved: number;
   blocking: number;
   canApply: boolean;
-  summaryLine: string;
-  applyLabel: string;
   fsName: string;
   ruleProblems: RuleProblem[];
 }
@@ -141,7 +139,7 @@ export interface FilterProblem {
 export const emptySummary = (): Summary => ({
   total: 0, changed: 0, unchanged: 0, collisions: 0, invalid: 0,
   skipped: 0, tooLong: 0, reserved: 0, blocking: 0, canApply: false,
-  summaryLine: "Nothing loaded", applyLabel: "Apply", fsName: "",
+  fsName: "",
   ruleProblems: [],
 });
 
@@ -223,6 +221,12 @@ export interface Preset {
   conflict?: ConflictPolicy | null;
   scan?: ScanOptions | null;
   rules: RuleSpec[];
+}
+
+export interface RulesFile {
+  name: string;
+  rules: RuleSpec[];
+  problems: RuleProblem[];
 }
 
 export interface DupeGroup {

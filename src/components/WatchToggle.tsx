@@ -1,6 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
+import { t as say, tn, useT } from "../lib/i18n";
+import { explain } from "../lib/i18n/engine";
 import { api, describeError } from "../lib/tauri";
 import { useSessionStore } from "../store/useSessionStore";
 import { toast } from "../store/useToastStore";
@@ -8,6 +10,7 @@ import { useRuleStore } from "../store/useRuleStore";
 import type { ApplyResult } from "../types";
 
 export function WatchToggle() {
+  const t = useT();
   const { scan, presetName, refreshHistory, rescan } = useSessionStore();
   const rules = useRuleStore((s) => s.rules);
   const [on, setOn] = useState(false);
@@ -15,14 +18,14 @@ export function WatchToggle() {
   useEffect(() => {
     const applied = listen<ApplyResult>("zrename://watch-applied", (e) => {
       toast.success(
-        `Renamed ${e.payload.renamed} new file${e.payload.renamed === 1 ? "" : "s"}`,
-        "Picked up by the folder watch.",
+        tn("watch_renamed", e.payload.renamed),
+        say("watch_renamed_hint"),
       );
       refreshHistory();
       rescan(false);
     });
     const failed = listen<string>("zrename://watch-error", (e) => {
-      toast.warn("New files were left alone", e.payload);
+      toast.warn(say("watch_left"), explain(e.payload));
     });
     return () => {
       applied.then((f) => f()).catch(() => {});
@@ -44,18 +47,18 @@ export function WatchToggle() {
       if (on) {
         await api.watchStop();
         setOn(false);
-        toast.info("Stopped watching");
+        toast.info(t("watch_stopped"));
       } else {
         if (rules.length === 0) {
-          toast.warn("Add a rule first", "A watch with no rules would do nothing.");
+          toast.warn(t("watch_no_rules"), t("watch_no_rules_hint"));
           return;
         }
         await api.watchStart(presetName);
         setOn(true);
-        toast.info("Watching for new files", "New arrivals get the current rule stack.");
+        toast.info(t("watch_started"), t("watch_started_hint"));
       }
     } catch (e) {
-      toast.error("Could not change the watch", describeError(e));
+      toast.error(t("watch_failed"), describeError(e));
     }
   }
 
@@ -65,13 +68,13 @@ export function WatchToggle() {
       onClick={toggle}
       title={
         on
-          ? "Stop applying the rules to new files"
-          : "Apply the rules to files that arrive in this folder"
+          ? t("watch_stop_title")
+          : t("watch_start_title")
       }
       style={on ? { color: "var(--accent)", background: "var(--accent-soft)" } : undefined}
     >
       {on ? <Eye size={13} /> : <EyeOff size={13} />}
-      <span className="text-[11px]">{on ? "watching" : "watch"}</span>
+      <span className="text-[11px]">{on ? t("watching") : t("watch")}</span>
     </button>
   );
 }

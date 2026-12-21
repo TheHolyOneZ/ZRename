@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
+import { explain } from "./i18n/engine";
 import type {
   ApplyResult, Capabilities, DupeGroup, HistoryEntry, Preset, RegexTest,
   RowPage, RowQuery, RuleSpec, ScanOptions, ScanResult, StartupArgs, Summary,
-  UndoResult, ConflictPolicy, MissingToken, FilterProblem, Scope,
+  UndoResult, ConflictPolicy, MissingToken, FilterProblem, RulesFile, Scope,
 } from "../types";
 
 export type PlanFormat = "csv" | "markdown";
+export type RulesFormat = "toml" | "json";
 
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -70,8 +72,9 @@ export const api = {
   savePreset: (preset: Preset) => invoke<string>("save_preset", { preset }),
   deletePreset: (name: string) => invoke<void>("delete_preset", { name }),
   importPreset: (path: string) => invoke<Preset>("import_preset", { path }),
-  exportPreset: (preset: Preset, path: string) =>
-    invoke<string>("export_preset", { preset, path }),
+  readRules: (path: string) => invoke<RulesFile>("read_rules", { path }),
+  exportRules: (preset: Preset, format: RulesFormat, path: string) =>
+    invoke<string>("export_rules", { preset, format, path }),
 
   regexTest: (args: {
     pattern: string;
@@ -96,7 +99,6 @@ export const api = {
 };
 
 export function describeError(e: unknown): string {
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
-  return String(e);
+  if (e instanceof Error) return explain(e.message);
+  return explain(String(e));
 }

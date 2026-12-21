@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
+import { useT } from "../lib/i18n";
 import { Info, Maximize2, Minus, Settings, Square, X } from "lucide-react";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function Titlebar({ onAbout, onSettings, subtitle }: Props) {
+  const t = useT();
   const [maximized, setMaximized] = useState(false);
   const win = getCurrentWindow();
 
@@ -44,25 +46,25 @@ export function Titlebar({ onAbout, onSettings, subtitle }: Props) {
       </div>
 
       <div className="flex items-center gap-1" data-tauri-drag-region="false">
-        <button className="btn btn-ghost !py-1 !px-2 text-[11px]" onClick={onSettings} title="Settings">
+        <button className="btn btn-ghost !py-1 !px-2 text-[11px]" onClick={onSettings} title={t("settings")}>
           <Settings size={12} />
-          Settings
+          {t("settings")}
         </button>
-        <button className="btn btn-ghost !py-1 !px-2 text-[11px]" onClick={onAbout} title="About">
+        <button className="btn btn-ghost !py-1 !px-2 text-[11px]" onClick={onAbout} title={t("about")}>
           <Info size={12} />
-          About
+          {t("about")}
         </button>
         <div className="w-2" />
-        <WinBtn label="Minimise" onClick={() => win.minimize()}>
+        <WinBtn label={t("win_minimise")} onClick={() => win.minimize()}>
           <Minus size={13} />
         </WinBtn>
         <WinBtn
-          label={maximized ? "Restore" : "Maximise"}
+          label={maximized ? t("win_restore") : t("win_maximise")}
           onClick={() => (maximized ? win.unmaximize() : win.maximize())}
         >
           {maximized ? <Square size={11} /> : <Maximize2 size={11} />}
         </WinBtn>
-        <WinBtn label="Close" danger onClick={() => win.close()}>
+        <WinBtn label={t("close")} danger onClick={() => win.close()}>
           <X size={13} />
         </WinBtn>
       </div>

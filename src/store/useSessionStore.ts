@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { t, tn } from "../lib/i18n";
 import { api, describeError } from "../lib/tauri";
 import { toast } from "./useToastStore";
 import { useSettingsStore } from "./useSettingsStore";
@@ -101,8 +102,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           );
           set({ presetName: match.name });
           if (match.scan) set({ scanOptions: match.scan });
+          if (match.conflict) await get().setConflict(match.conflict);
         } else {
-          toast.warn(`No preset called \u201c${args.preset}\u201d`);
+          toast.warn(t("preset_missing", { name: args.preset }));
         }
       }
       if (args.paths.length > 0) {
@@ -116,7 +118,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       if (settings.lastPreset && !get().presetName) set({ presetName: settings.lastPreset });
       if (settings.lastRoots.length > 0) await get().load(settings.lastRoots, false);
     } catch (e) {
-      toast.error("Could not start up", describeError(e));
+      toast.error(t("say_startup_failed"), describeError(e));
     }
   },
 
@@ -139,11 +141,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         );
       }
       if (scan.total === 0) {
-        toast.warn("Nothing matched", "Check the filters, or turn on subfolders.");
+        toast.warn(t("say_nothing_matched"), t("say_nothing_matched_hint"));
       }
       get().replan(useRuleStore.getState().rules);
     } catch (e) {
-      toast.error("Could not read that folder", describeError(e));
+      toast.error(t("say_read_failed"), describeError(e));
     } finally {
       set({ busy: false, scanning: false });
     }
@@ -162,7 +164,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       } catch (e) {
         if (seq !== planSeq) return;
         set({ planning: false });
-        toast.error("That rule could not run", describeError(e));
+        toast.error(t("say_rule_failed"), describeError(e));
       }
     }, 110);
   },
@@ -182,7 +184,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       const summary = await api.setScanOptions(scanOptions);
       set({ summary });
     } catch (e) {
-      toast.error("Could not apply the filters", describeError(e));
+      toast.error(t("say_filters_failed"), describeError(e));
     } finally {
       set({ scanning: false });
     }
@@ -190,11 +192,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   setConflict: async (conflict) => {
     set({ conflict });
-    if (!get().scan) return;
     try {
       set({ summary: await api.setConflictPolicy(conflict) });
     } catch (e) {
-      toast.error("Could not change the conflict policy", describeError(e));
+      toast.error(t("say_conflict_failed"), describeError(e));
     }
   },
 
@@ -205,9 +206,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       const summary = await api.rescan();
       usePreviewStore.getState().reset();
       set({ summary });
-      if (announce) toast.info("Re-read from disk");
+      if (announce) toast.info(t("say_reread"));
     } catch (e) {
-      toast.error("Could not re-read the folder", describeError(e));
+      toast.error(t("say_reread_failed"), describeError(e));
     } finally {
       set({ busy: false, scanning: false });
     }
@@ -218,7 +219,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       await api.closeFolder();
     } catch (e) {
-      toast.error("Could not close the folder", describeError(e));
+      toast.error(t("say_close_failed"), describeError(e));
       return;
     }
     usePreviewStore.getState().reset();
@@ -230,9 +231,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       const removed = await api.clearHistory();
       await get().refreshHistory();
-      toast.success(`Cleared ${removed} batch${removed === 1 ? "" : "es"} from the history`);
+      toast.success(tn("history_cleared", removed));
     } catch (e) {
-      toast.error("Could not clear the history", describeError(e));
+      toast.error(t("say_history_failed"), describeError(e));
     }
   },
 
@@ -245,13 +246,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       set({ lastApply: result });
 
       if (result.clean) {
-        toast.success(`Renamed ${result.renamed} file${result.renamed === 1 ? "" : "s"}`);
+        toast.success(tn("bar_renamed", result.renamed));
       } else {
         toast.warn(
-          `Renamed ${result.renamed}, with problems`,
+          tn("say_renamed_problems", result.renamed),
           [
-            result.failed.length ? `${result.failed.length} failed` : "",
-            result.stranded.length ? `${result.stranded.length} left at a temporary name` : "",
+            result.failed.length ? tn("say_failed", result.failed.length) : "",
+            result.stranded.length ? tn("say_stranded", result.stranded.length) : "",
           ]
             .filter(Boolean)
             .join(" · "),
@@ -264,7 +265,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       await get().rescan(false);
       await get().refreshHistory();
     } catch (e) {
-      toast.error("Nothing was renamed", describeError(e));
+      toast.error(t("say_nothing_renamed"), describeError(e));
     } finally {
       set({ busy: false });
     }
@@ -275,20 +276,18 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       const r = await api.undoBatch(id, force);
       if (r.clean) {
-        toast.success(`Put ${r.reverted} file${r.reverted === 1 ? "" : "s"} back`);
+        toast.success(tn("say_put_back", r.reverted));
       } else {
         toast.warn(
-          `Reverted ${r.reverted} of ${r.total}`,
-          r.skipped.length
-            ? `${r.skipped.length} changed since the rename and were left alone.`
-            : undefined,
+          t("say_reverted", { n: r.reverted, total: r.total }),
+          r.skipped.length ? tn("say_changed_since", r.skipped.length) : undefined,
         );
       }
       set({ lastApply: null });
       await get().rescan(false);
       await get().refreshHistory();
     } catch (e) {
-      toast.error("Could not undo", describeError(e));
+      toast.error(t("say_undo_failed"), describeError(e));
     } finally {
       set({ busy: false });
     }
@@ -305,7 +304,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       set({ summary: await api.setRowExcluded(index, excluded) });
     } catch (e) {
-      toast.error("Could not change that row", describeError(e));
+      toast.error(t("say_row_failed"), describeError(e));
     }
   },
 
@@ -313,7 +312,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       set({ summary: await api.excludeRows(indices, excluded) });
     } catch (e) {
-      toast.error("Could not change those rows", describeError(e));
+      toast.error(t("say_rows_failed"), describeError(e));
     }
   },
 
@@ -321,7 +320,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       set({ summary: await api.clearExclusions() });
     } catch (e) {
-      toast.error("Could not restore the rows", describeError(e));
+      toast.error(t("say_restore_failed"), describeError(e));
     }
   },
 
@@ -329,7 +328,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       set({ summary: await api.setLongPaths(enabled) });
     } catch (e) {
-      toast.error("Could not change the path limit", describeError(e));
+      toast.error(t("say_path_limit_failed"), describeError(e));
     }
   },
 
@@ -337,7 +336,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       set({ summary: await api.setMissingToken(policy) });
     } catch (e) {
-      toast.error("Could not change that", describeError(e));
+      toast.error(t("say_change_failed"), describeError(e));
     }
   },
 
@@ -345,7 +344,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       set({ summary: await api.setPlaceholder(placeholder) });
     } catch (e) {
-      toast.error("Could not change the stand-in", describeError(e));
+      toast.error(t("say_stand_in_failed"), describeError(e));
     }
   },
 

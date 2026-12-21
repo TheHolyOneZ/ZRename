@@ -236,7 +236,10 @@ fn truncate(s: &str, max: usize) -> String {
 
 fn load_preset(spec: &str) -> Result<Preset> {
     let as_path = PathBuf::from(spec);
-    if as_path.extension().and_then(|e| e.to_str()) == Some("toml") {
+    if matches!(
+        as_path.extension().and_then(|e| e.to_str()),
+        Some("toml" | "json")
+    ) {
         return Preset::load(&as_path).map_err(Into::into);
     }
 

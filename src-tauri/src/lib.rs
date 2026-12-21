@@ -1,16 +1,11 @@
 mod commands;
 mod dto;
-#[cfg(target_os = "linux")]
-mod graphics;
 mod state;
 
 use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(target_os = "linux")]
-    graphics::prepare();
-
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
@@ -41,7 +36,8 @@ pub fn run() {
             commands::save_preset,
             commands::delete_preset,
             commands::import_preset,
-            commands::export_preset,
+            commands::read_rules,
+            commands::export_rules,
             commands::regex_test,
             commands::export_plan,
             commands::save_plan,

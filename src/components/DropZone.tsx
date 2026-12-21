@@ -1,10 +1,12 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Inbox } from "lucide-react";
 import { inHome } from "../lib/home";
+import { useT } from "../lib/i18n";
 import { useSessionStore } from "../store/useSessionStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 
 export function DropZone() {
+  const t = useT();
   const load = useSessionStore((s) => s.load);
   const recent = useSettingsStore((s) => s.recentFolders);
 
@@ -25,20 +27,19 @@ export function DropZone() {
         </div>
 
         <div>
-          <div className="text-[15px] font-semibold mb-1.5">Drop files or a folder here</div>
+          <div className="text-[15px] font-semibold mb-1.5">{t("drop_title")}</div>
           <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--text-2)" }}>
-            Stack up rules, watch the before/after table, then apply. If it was
-            wrong, undo puts every file back — including after a restart.
+            {t("drop_body")}
           </p>
         </div>
 
         <div className="flex gap-2">
           <button className="btn" onClick={() => choose(true)}>
             <FolderOpen size={13} />
-            Choose a folder
+            {t("choose_folder")}
           </button>
           <button className="btn" onClick={() => choose(false)}>
-            Choose files
+            {t("choose_files")}
           </button>
         </div>
       </div>

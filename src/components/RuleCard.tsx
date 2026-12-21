@@ -3,8 +3,10 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, Copy, GripVertical, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  MAX_LABEL, RULE_LABELS, cleanLabel, isConfigured, ruleTitle, scopeLabel, summariseRule,
+  MAX_LABEL, cleanLabel, isConfigured, ruleLabel, ruleTitle, scopeLabel, summariseRule,
 } from "../lib/rules";
+import { keyNames, useT } from "../lib/i18n";
+import { explain } from "../lib/i18n/engine";
 import { useRuleStore } from "../store/useRuleStore";
 import { useSessionStore } from "../store/useSessionStore";
 import type { RuleSpec } from "../types";
@@ -18,6 +20,7 @@ interface Props {
 }
 
 export function RuleCard({ rule, position, count, selected }: Props) {
+  const t = useT();
   const {
     attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging,
   } = useSortable({ id: rule.id });
@@ -41,7 +44,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
   );
   const configured = isConfigured(rule);
   const title = ruleTitle(rule);
-  const typeLabel = RULE_LABELS[rule.kind];
+  const typeLabel = ruleLabel(rule.kind);
   const named = !!rule.label?.trim();
 
   return (
@@ -67,8 +70,8 @@ export function RuleCard({ rule, position, count, selected }: Props) {
           className="grip shrink-0 py-1"
           {...attributes}
           {...listeners}
-          aria-label="Reorder"
-          title="Drag to reorder, or use Alt+Up / Alt+Down"
+          aria-label={t("card_reorder")}
+          title={t("card_reorder_title", { up: keyNames("Alt+↑"), down: keyNames("Alt+↓") })}
           onClick={(e) => e.stopPropagation()}
         >
           <GripVertical size={13} />
@@ -79,7 +82,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
             checked={rule.enabled}
             onChange={() => toggle(rule.id)}
             stopPropagation
-            ariaLabel={`${rule.enabled ? "Disable" : "Enable"} ${title}`}
+            ariaLabel={t(rule.enabled ? "card_disable" : "card_enable", { name: title })}
           />
         </span>
 
@@ -99,7 +102,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
         ) : (
           <span
             className="flex items-baseline gap-1.5 min-w-0 flex-1"
-            title={named ? `${title} (${typeLabel}) · double-click or F2 to rename` : "Double-click or F2 to rename"}
+            title={named ? t("card_named_title", { name: title, type: typeLabel }) : t("card_rename_title")}
             onDoubleClick={(e) => {
               e.stopPropagation();
               setRenaming(true);
@@ -123,15 +126,15 @@ export function RuleCard({ rule, position, count, selected }: Props) {
           <span
             className="chip shrink-0"
             style={{ color: "var(--warn)", borderColor: "var(--warn)" }}
-            title={problem}
+            title={explain(problem)}
           >
-            fix
+            {t("card_fix")}
           </span>
         )}
 
         {!configured && (
           <span className="chip shrink-0" style={{ color: "var(--warn)", borderColor: "var(--warn)" }}>
-            set up
+            {t("card_set_up")}
           </span>
         )}
 
@@ -143,16 +146,16 @@ export function RuleCard({ rule, position, count, selected }: Props) {
               e.stopPropagation();
               setMenuOpen((v) => !v);
             }}
-            aria-label="Rule actions"
+            aria-label={t("card_actions")}
           >
             <MoreVertical size={13} />
           </button>
 
-          <Popover anchor={kebabRef} open={menuOpen} onDismiss={closeMenu} width={150}>
+          <Popover anchor={kebabRef} open={menuOpen} onDismiss={closeMenu} width={170}>
             <div onClick={(e) => e.stopPropagation()}>
               <MenuItem
                 icon={<Pencil size={12} />}
-                label="Rename"
+                label={t("card_rename")}
                 onClick={() => {
                   setMenuOpen(false);
                   setRenaming(true);
@@ -160,7 +163,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
               />
               <MenuItem
                 icon={<ArrowUp size={12} />}
-                label="Move up"
+                label={t("card_up")}
                 disabled={position === 1}
                 onClick={() => {
                   nudge(rule.id, -1);
@@ -169,7 +172,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
               />
               <MenuItem
                 icon={<ArrowDown size={12} />}
-                label="Move down"
+                label={t("card_down")}
                 disabled={position === count}
                 onClick={() => {
                   nudge(rule.id, 1);
@@ -178,7 +181,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
               />
               <MenuItem
                 icon={<Copy size={12} />}
-                label="Duplicate"
+                label={t("card_duplicate")}
                 onClick={() => {
                   duplicate(rule.id);
                   setMenuOpen(false);
@@ -186,7 +189,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
               />
               <MenuItem
                 icon={<Trash2 size={12} />}
-                label="Delete"
+                label={t("card_delete")}
                 danger
                 onClick={() => {
                   remove(rule.id);
@@ -224,6 +227,7 @@ function RenameField({
 
   onDone: (text: string | null) => void;
 }) {
+  const t = useT();
   const [text, setText] = useState(initial);
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -249,7 +253,7 @@ function RenameField({
       value={text}
       placeholder={placeholder}
       maxLength={MAX_LABEL}
-      aria-label="Rule name"
+      aria-label={t("card_name")}
       spellCheck={false}
       autoComplete="off"
       onChange={(e) => setText(e.target.value)}

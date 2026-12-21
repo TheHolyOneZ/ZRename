@@ -1,6 +1,11 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./lib/tauri";
+import { LANGUAGES, t as say, tn, useT } from "./lib/i18n";
+import { presetHint, presetName } from "./lib/i18n/engine";
+import { loadPreset } from "./lib/presets";
+import { exportRules, importRules } from "./lib/rulesFile";
+import { applyLabel, summaryLine } from "./lib/summary";
 import type { Preset } from "./types";
 import { About } from "./components/About";
 import { CommandPalette, type Command } from "./components/CommandPalette";
@@ -9,6 +14,7 @@ import { DropZone } from "./components/DropZone";
 import { Duplicates } from "./components/Duplicates";
 import { FilterPanel } from "./components/FilterPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
+import { ImportRules } from "./components/ImportRules";
 import { PreviewTable } from "./components/PreviewTable";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { RuleEditor } from "./components/RuleEditor";
@@ -18,7 +24,7 @@ import { Settings } from "./components/Settings";
 import { Titlebar } from "./components/Titlebar";
 import { Toasts } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
-import { RULE_LABELS, RULE_ORDER } from "./lib/rules";
+import { RULE_ORDER, ruleLabel } from "./lib/rules";
 import { middleEllipsis } from "./lib/format";
 import { useRuleStore } from "./store/useRuleStore";
 import { useSessionStore } from "./store/useSessionStore";
@@ -26,6 +32,7 @@ import { useSettingsStore } from "./store/useSettingsStore";
 import { THEMES } from "./types";
 
 export default function App() {
+  useT();
   const session = useSessionStore();
   const rules = useRuleStore((s) => s.rules);
   const selectedId = useRuleStore((s) => s.selectedId);
@@ -189,6 +196,7 @@ export default function App() {
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <About open={about} onClose={() => setAbout(false)} />
       <Duplicates open={dupes} onClose={() => setDupes(false)} />
+      <ImportRules />
       <Toasts />
 
 
@@ -205,86 +213,96 @@ function useCommands(
 ): Command[] {
   const session = useSessionStore();
   const settings = useSettingsStore();
+  const hasRules = useRuleStore((s) => s.rules.length > 0);
 
   return useMemo(() => {
     const list: Command[] = [
       {
         id: "apply",
-        label: session.summary.applyLabel,
-        hint: session.summary.summaryLine,
+        label: applyLabel(session.summary),
+        hint: summaryLine(session.summary),
         shortcut: "Ctrl+Enter",
         run: () => session.apply(),
         disabled: !session.summary.canApply,
       },
       {
         id: "undo",
-        label: "Undo the last batch",
-        hint: session.history[0] ? `${session.history[0].count} files` : undefined,
+        label: say("cmd_undo"),
+        hint: session.history[0] ? tn("files", session.history[0].count) : undefined,
         shortcut: "Ctrl+Z",
         run: () => session.undo(null),
         disabled: session.history.length === 0,
       },
-      { id: "rescan", label: "Re-read the folder", shortcut: "F5", run: () => session.rescan() },
+      { id: "rescan", label: say("cmd_rescan"), shortcut: "F5", run: () => session.rescan() },
       {
         id: "close-folder",
-        label: "Close the folder",
-        hint: "Clear the list of files",
+        label: say("cmd_close_folder"),
+        hint: say("cmd_close_folder_hint"),
         run: () => session.closeFolder(),
         disabled: !session.scan,
       },
       {
         id: "hide-unchanged",
-        label: settings.hideUnchanged ? "Show unchanged rows" : "Hide unchanged rows",
+        label: say(settings.hideUnchanged ? "cmd_show_unchanged" : "cmd_hide_unchanged"),
         run: () => settings.set("hideUnchanged", !settings.hideUnchanged),
       },
       {
         id: "density",
-        label: settings.comfortable ? "Use compact rows" : "Use comfortable rows",
+        label: say(settings.comfortable ? "cmd_compact" : "cmd_comfortable"),
         run: () => settings.set("comfortable", !settings.comfortable),
       },
       {
         id: "dupes",
-        label: "Find duplicate content",
-        hint: "Group files with identical content",
+        label: say("cmd_dupes"),
+        hint: say("cmd_dupes_hint"),
         run: () => openDupes(true),
         disabled: !session.scan,
       },
-      { id: "settings", label: "Settings", run: () => openSettings(true) },
-      { id: "about", label: "About ZRename", run: () => openAbout(true) },
+      { id: "settings", label: say("settings"), run: () => openSettings(true) },
+      { id: "about", label: say("about_title"), run: () => openAbout(true) },
     ];
+
+    list.push(
+      { id: "import-rules", label: say("rules_import"), hint: say("rules_import_hint"), run: importRules },
+      { id: "export-toml", label: say("rules_export_toml"), run: () => exportRules("toml"), disabled: !hasRules },
+      { id: "export-json", label: say("rules_export_json"), run: () => exportRules("json"), disabled: !hasRules },
+    );
 
     for (const p of presets) {
       list.push({
         id: `preset-${p.name}`,
-        label: `Preset: ${p.name}`,
-        hint: p.description ?? `${p.rules.length} rules`,
-        run: () => {
-          useRuleStore.getState().setRules(
-            p.rules.map((r) => ({ ...r, id: r.id || crypto.randomUUID() })),
-          );
-          session.setPresetName(p.name);
-          if (p.scan) session.setScanOptions(p.scan);
-        },
+        label: say("cmd_preset", { name: presetName(p.name) }),
+        hint: presetHint(p) ?? tn("rules", p.rules.length),
+        run: () => loadPreset(p),
       });
     }
 
     for (const kind of RULE_ORDER) {
       list.push({
         id: `add-${kind}`,
-        label: `Add rule: ${RULE_LABELS[kind]}`,
+        label: say("cmd_add_rule", { name: ruleLabel(kind) }),
         run: () => useRuleStore.getState().add(kind),
       });
     }
 
-    for (const t of THEMES) {
+    for (const theme of THEMES) {
       list.push({
-        id: `theme-${t.id}`,
-        label: `Theme: ${t.label}`,
-        run: () => settings.setTheme(t.id),
-        disabled: settings.theme === t.id,
+        id: `theme-${theme.id}`,
+        label: say("cmd_theme", { name: theme.label }),
+        run: () => settings.setTheme(theme.id),
+        disabled: settings.theme === theme.id,
+      });
+    }
+
+    for (const l of LANGUAGES) {
+      list.push({
+        id: `language-${l.id}`,
+        label: say("cmd_language", { name: l.name }),
+        run: () => settings.setLanguage(l.id),
+        disabled: settings.language === l.id,
       });
     }
 
     return list;
-  }, [session, settings, openSettings, openAbout, openDupes, presets]);
+  }, [session, settings, openSettings, openAbout, openDupes, presets, hasRules]);
 }

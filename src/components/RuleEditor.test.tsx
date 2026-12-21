@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyLanguage } from "../lib/i18n";
 import { defaultRule } from "../lib/rules";
 import { useRuleStore } from "../store/useRuleStore";
 import type { RuleSpec } from "../types";
@@ -54,7 +55,7 @@ describe("apply to", () => {
     expect(box("as one")).toBeNull();
     click("extension");
     expect(box("as one")).not.toBeNull();
-    expect(host.textContent).toContain("Tick as one");
+    expect(host.textContent).toContain("Tick “as one”");
 
     click("as one");
     expect(scope()).toEqual({ stem: true, ext: true, whole: true });
@@ -70,5 +71,16 @@ describe("apply to", () => {
 
     click("name");
     expect(scope().whole).toBe(false);
+  });
+});
+
+describe("language", () => {
+  it("changes on screen without a restart and keeps the rule", () => {
+    click("extension");
+    act(() => applyLanguage("zh-CN"));
+    expect(box("扩展名")?.getAttribute("aria-checked")).toBe("true");
+    expect(host.textContent).toContain("规则 · 查找和替换");
+    act(() => applyLanguage("en"));
+    expect(box("extension")?.getAttribute("aria-checked")).toBe("true");
   });
 });

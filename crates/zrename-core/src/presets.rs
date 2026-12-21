@@ -1,9 +1,11 @@
 use crate::error::{CoreError, Result};
 use crate::execute::ConflictPolicy;
-use crate::model::{CaseStyle, ExtMode, InsertAt, RuleKind, RuleSpec, Scope, SortKey};
+use crate::model::{new_id, CaseStyle, ExtMode, InsertAt, RuleKind, RuleSpec, Scope, SortKey};
 use crate::scan::ScanOptions;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+const FILE_LIMIT: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Preset {
@@ -37,9 +39,77 @@ impl Preset {
         toml::from_str(text).map_err(|e| CoreError::Preset(e.to_string()))
     }
 
+    pub fn to_json(&self) -> Result<String> {
+        serde_json::to_string_pretty(self)
+            .map_err(|e| CoreError::Preset(format!("serialising: {e}")))
+    }
+
+    pub fn from_json(text: &str) -> Result<Self> {
+        serde_json::from_str(text).map_err(|e| CoreError::Preset(e.to_string()))
+    }
+
+    pub fn from_text(text: &str) -> Result<Self> {
+        let text = text.trim_start_matches('\u{feff}');
+        if text.trim_start().starts_with('{') {
+            Self::from_json(text)
+        } else {
+            Self::from_toml(text)
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
+        let size = std::fs::metadata(path)
+            .map_err(|e| CoreError::io(path, e))?
+            .len();
+        if size > FILE_LIMIT {
+            return Err(CoreError::Preset(format!(
+                "{} is too big to be a rules file",
+                path.display()
+            )));
+        }
         let text = std::fs::read_to_string(path).map_err(|e| CoreError::io(path, e))?;
-        Self::from_toml(&text).map_err(|e| CoreError::Preset(format!("{}: {e}", path.display())))
+        Self::from_text(&text).map_err(|e| CoreError::Preset(format!("{}: {e}", path.display())))
+    }
+
+    pub fn load_rules(path: &Path) -> Result<Self> {
+        let mut preset = Self::load(path)?;
+        if preset.rules.is_empty() {
+            return Err(CoreError::Preset(format!(
+                "there are no rules in {}",
+                path.display()
+            )));
+        }
+        for rule in &mut preset.rules {
+            rule.id = new_id();
+        }
+        Ok(preset)
+    }
+
+    pub fn add_to(mut self, dir: &Path) -> Result<Self> {
+        let wanted = self.name.clone();
+        let mut n = 2;
+        loop {
+            let path = dir.join(format!("{}.toml", slug(&self.name)));
+            if !path.exists() {
+                break;
+            }
+            if Self::load(&path).is_ok_and(|kept| kept.same_content(&self)) {
+                return Ok(self);
+            }
+            self.name = format!("{wanted} ({n})");
+            n += 1;
+        }
+        self.save(dir)?;
+        Ok(self)
+    }
+
+    fn same_content(&self, other: &Self) -> bool {
+        let plain = |p: &Self| {
+            let mut p = p.clone();
+            p.rules.iter_mut().for_each(|r| r.id.clear());
+            p.to_json().ok()
+        };
+        plain(self) == plain(other)
     }
 
     pub fn save(&self, dir: &Path) -> Result<PathBuf> {
@@ -265,6 +335,99 @@ mod tests {
         assert_eq!(back.rules[0].protect, vec!["[*]", "www.HBO.com"]);
         assert!(back.rules[1].protect.is_empty());
         assert_eq!(text.matches("protect").count(), 1, "{text}");
+    }
+
+    fn a_long_stack() -> Preset {
+        let mut rules: Vec<RuleSpec> = starters().into_iter().flat_map(|p| p.rules).collect();
+        rules[1].enabled = false;
+        rules[2].label = Some("Number them \u{4e2d}\u{6587}".into());
+        rules[2].protect = vec!["[*]".into(), "www.HBO.com".into()];
+        rules[4].scope = Scope::WHOLE;
+        Preset::new("Everything", rules)
+    }
+
+    #[test]
+    fn exported_rules_come_back_the_same_from_toml_and_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = a_long_stack();
+        for (name, text) in [
+            ("rules.toml", original.to_toml().unwrap()),
+            ("rules.json", original.to_json().unwrap()),
+            (
+                "bom.json",
+                format!("\u{feff}{}", original.to_json().unwrap()),
+            ),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            let back = Preset::load_rules(&path).unwrap();
+            assert_eq!(back.rules.len(), original.rules.len());
+            for (a, b) in back.rules.iter().zip(&original.rules) {
+                assert_ne!(a.id, b.id, "imported rules get their own ids");
+                let mut a = a.clone();
+                a.id = b.id.clone();
+                assert_eq!(&a, b, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_that_holds_no_rules_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        for (text, want) in [
+            ("name = \"Empty\"\n", "no rules"),
+            ("{\"name\":\"Empty\",\"rules\":[]}", "no rules"),
+            ("just some text", "rules.txt"),
+            ("{\"name\":\"x\",\"rules\":[{\"kind\":\"nope\"}]}", "nope"),
+            ("{\"name\":\"x\",\"rules\":[{\"kind\":\"case\"}]}", "style"),
+        ] {
+            let path = dir.path().join("rules.txt");
+            std::fs::write(&path, text).unwrap();
+            let e = Preset::load_rules(&path).unwrap_err().to_string();
+            assert!(e.contains(want), "{text}: {e}");
+        }
+        let huge = dir.path().join("video.mkv");
+        std::fs::File::create(&huge)
+            .unwrap()
+            .set_len(FILE_LIMIT + 1)
+            .unwrap();
+        let e = Preset::load_rules(&huge).unwrap_err().to_string();
+        assert!(e.contains("too big"), "{e}");
+    }
+
+    #[test]
+    fn importing_a_preset_never_replaces_another_one_with_the_same_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mine = Preset::new(
+            "Photos",
+            vec![RuleSpec::new(RuleKind::Case {
+                style: CaseStyle::Lower,
+            })],
+        );
+        mine.save(dir.path()).unwrap();
+
+        let same = Preset::new(
+            "Photos",
+            vec![RuleSpec::new(RuleKind::Case {
+                style: CaseStyle::Lower,
+            })],
+        );
+        assert_eq!(same.add_to(dir.path()).unwrap().name, "Photos");
+        assert_eq!(list(dir.path()).len(), 1);
+
+        let theirs = Preset::new(
+            "Photos",
+            vec![RuleSpec::new(RuleKind::Case {
+                style: CaseStyle::Upper,
+            })],
+        );
+        assert_eq!(
+            theirs.clone().add_to(dir.path()).unwrap().name,
+            "Photos (2)"
+        );
+        assert_eq!(theirs.add_to(dir.path()).unwrap().name, "Photos (2)");
+        assert_eq!(list(dir.path()).len(), 2);
+        assert_eq!(list(dir.path())[0].rules[0].kind, mine.rules[0].kind);
     }
 
     #[test]

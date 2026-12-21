@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLink } from "lucide-react";
+import { keyNames, t as say, useT, type Key } from "../lib/i18n";
 import { useSessionStore } from "../store/useSessionStore";
 import { toast } from "../store/useToastStore";
 import { describeError } from "../lib/tauri";
@@ -7,81 +8,80 @@ import { Modal } from "./Modal";
 
 function visit(url: string) {
   openUrl(url).catch((e) =>
-    toast.error("Could not open that link", `${url} — ${describeError(e)}`),
+    toast.error(say("about_link_failed"), `${url}: ${describeError(e)}`),
   );
 }
 
-const LINKS: { url: string; label: string; hint: string }[] = [
+const LINKS: { url: string; label: string; hint: Key }[] = [
   {
     url: "https://zsync.eu/zrename/",
     label: "zsync.eu/zrename",
-    hint: "Homepage and downloads",
+    hint: "about_link_home",
   },
   {
     url: "https://github.com/TheHolyOneZ/ZRename",
     label: "ZRename on GitHub",
-    hint: "Source code, releases and issues",
+    hint: "about_link_source",
   },
   {
     url: "https://github.com/TheHolyOneZ",
     label: "TheHolyOneZ on GitHub",
-    hint: "The author",
+    hint: "about_link_author",
   },
-  { url: "https://zsync.eu", label: "zsync.eu", hint: "More projects like this one" },
-  { url: "https://zlogic.eu", label: "zlogic.eu", hint: "Game mods" },
+  { url: "https://zsync.eu", label: "zsync.eu", hint: "about_link_more" },
+  { url: "https://zlogic.eu", label: "zlogic.eu", hint: "about_link_mods" },
 ];
 
-const SHORTCUTS: [string, string][] = [
-  ["Ctrl+K", "Command palette"],
-  ["Ctrl+Enter", "Apply"],
-  ["Ctrl+Z", "Undo the last batch"],
-  ["Alt+↑ / ↓", "Reorder the selected rule"],
-  ["Ctrl+D", "Duplicate the selected rule"],
-  ["Ctrl+N", "Add a rule"],
-  ["Ctrl+S", "Save the stack as a preset"],
-  ["Delete", "Remove the selected rule"],
-  ["Space", "Toggle the selected rule"],
-  ["F2", "Rename the selected rule"],
-  ["Ctrl+F", "Filter the preview"],
-  ["F5", "Re-read the folder"],
+const SHORTCUTS: [string, Key][] = [
+  ["Ctrl+K", "key_palette"],
+  ["Ctrl+Enter", "key_apply"],
+  ["Ctrl+Z", "cmd_undo"],
+  ["Alt+↑ / ↓", "key_reorder"],
+  ["Ctrl+D", "key_duplicate"],
+  ["Ctrl+N", "key_add"],
+  ["Ctrl+S", "key_save_preset"],
+  ["Delete", "key_remove"],
+  ["Space", "key_toggle"],
+  ["F2", "key_rename"],
+  ["Ctrl+F", "key_filter"],
+  ["F5", "cmd_rescan"],
 ];
 
 export function About({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const caps = useSessionStore((s) => s.caps);
 
   return (
-    <Modal open={open} onClose={onClose} title="About ZRename" width={460}>
+    <Modal open={open} onClose={onClose} title={t("about_title")} width={460}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <img src="/icon.png" alt="" className="w-12 h-12" />
           <div>
             <div className="text-[14px] font-semibold">ZRename {caps?.version && `v${caps.version}`}</div>
             <div className="text-[11.5px]" style={{ color: "var(--text-3)" }}>
-              A rule pipeline for renaming ten thousand files without fear
+              {t("about_tagline")}
             </div>
           </div>
         </div>
 
         <p className="text-[12px] leading-relaxed" style={{ color: "var(--text-2)" }}>
-          Every batch is journalled before the first file moves, so undo works
-          even after a restart — and it verifies each file before putting it
-          back, rather than overwriting whatever is there now.
+          {t("about_body")}
         </p>
 
         <div className="flex flex-col gap-1">
-          <span className="label">Keyboard</span>
+          <span className="label">{t("about_keyboard")}</span>
           <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             {SHORTCUTS.map(([key, what]) => (
               <div key={key} className="contents">
-                <kbd className="chip mono !text-[10px] justify-self-start">{key}</kbd>
-                <span className="text-[11.5px]" style={{ color: "var(--text-2)" }}>{what}</span>
+                <kbd className="chip mono !text-[10px] justify-self-start">{keyNames(key)}</kbd>
+                <span className="text-[11.5px]" style={{ color: "var(--text-2)" }}>{t(what)}</span>
               </div>
             ))}
           </div>
         </div>
 
         <div className="flex flex-col gap-1 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
-          <span className="label">Elsewhere</span>
+          <span className="label">{t("about_elsewhere")}</span>
           {LINKS.map((l) => (
             <button
               key={l.url}
@@ -92,7 +92,7 @@ export function About({ open, onClose }: { open: boolean; onClose: () => void })
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{l.label}</span>
                 <span className="block truncate text-[10.5px]" style={{ color: "var(--text-3)" }}>
-                  {l.hint}
+                  {t(l.hint)}
                 </span>
               </span>
             </button>

@@ -5,6 +5,8 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { edgeBounds, sideSpans, splitEdges } from "../lib/format";
+import { useT } from "../lib/i18n";
+import { explain } from "../lib/i18n/engine";
 import { api } from "../lib/tauri";
 import { rowHeight, useSettingsStore } from "../store/useSettingsStore";
 import { usePreviewStore, rowAt } from "../store/usePreviewStore";
@@ -37,6 +39,7 @@ function statusColor(status: RowStatusKey): string {
 const DRAG_ROW_LIMIT = 20000;
 
 export function PreviewTable() {
+  const t = useT();
   const settings = useSettingsStore();
   const preview = usePreviewStore();
   const summary = useSessionStore((s) => s.summary);
@@ -76,10 +79,10 @@ export function PreviewTable() {
         {preview.total === 0 ? (
           <div className="h-full flex items-center justify-center text-[12px]" style={{ color: "var(--text-3)" }}>
             {summary.total === 0
-              ? "No files here, or none that match the filters."
+              ? t("preview_no_files")
               : preview.search || preview.onlyProblems || settings.hideUnchanged
-                ? "No rows match this filter."
-                : "No files."}
+                ? t("preview_no_rows")
+                : t("preview_empty")}
           </div>
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: "100%" }}>
@@ -115,6 +118,7 @@ export function PreviewTable() {
 }
 
 function Header() {
+  const t = useT();
   const settings = useSettingsStore();
   const preview = usePreviewStore();
   const summary = useSessionStore((s) => s.summary);
@@ -146,14 +150,14 @@ function Header() {
 
   return (
     <div className="flex items-center gap-2 px-3 py-2 shrink-0">
-      <span className="label">Preview</span>
+      <span className="label">{t("preview")}</span>
 
       <div className="relative flex-1 max-w-[260px]">
         <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none z-10" style={{ color: "var(--text-3)" }} />
         <TextField
           id="preview-filter"
-          ariaLabel="Filter rows"
-          placeholder="Filter rows"
+          ariaLabel={t("preview_filter")}
+          placeholder={t("preview_filter")}
           padLeft={26}
           value={preview.search}
           onChange={(v) => preview.setSearch(v, filters)}
@@ -166,9 +170,9 @@ function Header() {
         <button
           className="btn btn-ghost !py-0.5 !px-1.5 text-[11px]"
           onClick={clearExclusions}
-          title="Tick every row again"
+          title={t("preview_restore_title")}
         >
-          restore {summary.skipped}
+          {t("preview_restore", { n: summary.skipped })}
         </button>
       )}
 
@@ -179,12 +183,12 @@ function Header() {
         onDragStart={(e) => {
           if (broken) {
             e.preventDefault();
-            toast.info("A rule needs fixing first", "The table can be dragged out once every rule works.");
+            toast.info(t("preview_drag_broken"), t("preview_drag_broken_hint"));
             return;
           }
           if (!csv.current) {
             e.preventDefault();
-            toast.info("Still preparing the table", "Try the drag again in a moment.");
+            toast.info(t("preview_drag_wait"), t("preview_drag_wait_hint"));
             return;
           }
           e.dataTransfer.setData("text/csv", csv.current);
@@ -193,11 +197,11 @@ function Header() {
         }}
         title={
           tooBig
-            ? "Too many rows to drag; use Dry run to write a file"
-            : "Drag into a spreadsheet or editor. Dry run writes it to a file."
+            ? t("preview_drag_big")
+            : t("preview_drag_title")
         }
         style={{ opacity: tooBig ? 0.4 : 1, cursor: tooBig ? "not-allowed" : "grab" }}
-        aria-label="Drag the table out as CSV"
+        aria-label={t("preview_drag_aria")}
       >
         <TableProperties size={13} />
       </button>
@@ -205,19 +209,20 @@ function Header() {
       <Checkbox
         checked={preview.onlyProblems}
         onChange={(v) => preview.setOnlyProblems(v, filters)}
-        label="only problems"
+        label={t("preview_only_problems")}
       />
 
       <Checkbox
         checked={settings.hideUnchanged}
         onChange={(v) => settings.set("hideUnchanged", v)}
-        label="hide unchanged"
+        label={t("preview_hide_unchanged")}
       />
     </div>
   );
 }
 
 function ColumnHeader() {
+  const t = useT();
   const { columnSplit, set } = useSettingsStore();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -250,7 +255,7 @@ function ColumnHeader() {
     >
       <span className="w-[18px] shrink-0" />
       <span className="uppercase tracking-[0.09em] font-semibold truncate" style={{ flex: columnSplit }}>
-        old
+        {t("preview_old")}
       </span>
 
       <button
@@ -258,8 +263,8 @@ function ColumnHeader() {
         style={{ cursor: "col-resize" }}
         onPointerDown={startDrag}
         onDoubleClick={() => set("columnSplit", 0.5)}
-        title="Drag to resize, double-click to even up"
-        aria-label="Resize the columns"
+        title={t("preview_resize_title")}
+        aria-label={t("preview_resize")}
       >
         <GripVertical size={9} style={{ opacity: 0.5 }} />
       </button>
@@ -268,14 +273,15 @@ function ColumnHeader() {
         className="uppercase tracking-[0.09em] font-semibold truncate"
         style={{ flex: 1 - columnSplit }}
       >
-        new
+        {t("preview_new")}
       </span>
-      <span className="w-[18px] text-center uppercase tracking-[0.09em] font-semibold shrink-0">st</span>
+      <span className="w-[18px] text-center uppercase tracking-[0.09em] font-semibold shrink-0 whitespace-nowrap">{t("preview_status")}</span>
     </div>
   );
 }
 
 function PreviewRow({ row, selected, height }: { row: Row; selected: boolean; height: number }) {
+  const t = useT();
   const select = usePreviewStore((s) => s.select);
   const setRowExcluded = useSessionStore((s) => s.setRowExcluded);
   const columnSplit = useSettingsStore((s) => s.columnSplit);
@@ -293,14 +299,14 @@ function PreviewRow({ row, selected, height }: { row: Row; selected: boolean; he
         if (!selected) e.currentTarget.style.background = "";
       }}
       onClick={() => select(row)}
-      title={`${row.fromPath}\n→ ${row.toPath}\n${row.statusLabel}`}
+      title={`${row.fromPath}\n→ ${row.toPath}\n${explain(row.statusLabel)}`}
     >
       <span className="w-[18px] shrink-0 flex">
         <Checkbox
           checked={!row.excluded}
           onChange={(v) => setRowExcluded(row.index, !v)}
           stopPropagation
-          ariaLabel={row.excluded ? `Include ${row.fromName}` : `Leave ${row.fromName} alone`}
+          ariaLabel={t(row.excluded ? "preview_include" : "preview_leave", { name: row.fromName })}
         />
       </span>
 
@@ -311,7 +317,7 @@ function PreviewRow({ row, selected, height }: { row: Row; selected: boolean; he
             size={11}
             className="shrink-0"
             style={{ color: "var(--text-3)" }}
-            aria-label="Symbolic link"
+            aria-label={t("preview_symlink")}
           />
         )}
         <NameCell spans={row.diff} side="old" />
@@ -324,15 +330,15 @@ function PreviewRow({ row, selected, height }: { row: Row; selected: boolean; he
       <div className="min-w-0 flex items-center gap-1" style={{ flex: 1 - columnSplit }}>
         {row.status === "skipped" ? (
           <span className="mono truncate" style={{ color: "var(--text-3)" }}>
-            (skipped)
+            {t("preview_skipped")}
           </span>
         ) : (
           <NameCell spans={row.diff} side="new" dim={row.status === "unchanged"} />
         )}
-        {row.moved && <span className="chip shrink-0 !text-[9.5px]" title={row.toPath}>moved</span>}
+        {row.moved && <span className="chip shrink-0 !text-[9.5px]" title={row.toPath}>{t("preview_moved")}</span>}
         {row.caseOnly && (
-          <span className="chip shrink-0 !text-[9.5px]" title="Only the letter case changes; this needs a two-phase rename.">
-            case
+          <span className="chip shrink-0 !text-[9.5px]" title={t("preview_case_title")}>
+            {t("preview_case")}
           </span>
         )}
       </div>

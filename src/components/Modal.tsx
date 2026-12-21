@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useT } from "../lib/i18n";
 
 interface Props {
   open: boolean;
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function Modal({ open, onClose, title, children, width = 460 }: Props) {
+  const t = useT();
   if (!open) return null;
   return (
     <div
@@ -26,7 +28,7 @@ export function Modal({ open, onClose, title, children, width = 460 }: Props) {
           style={{ borderBottom: "1px solid var(--border)", background: "var(--raised)" }}
         >
           <span className="text-[13px] font-semibold">{title}</span>
-          <button className="btn btn-ghost !p-1" onClick={onClose} aria-label="Close">
+          <button className="btn btn-ghost !p-1" onClick={onClose} aria-label={t("close")}>
             <X size={13} />
           </button>
         </div>

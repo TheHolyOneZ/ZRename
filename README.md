@@ -210,8 +210,8 @@ without leaving the keyboard.
 
 <img src="docs/screenshots/settings.png" alt="The settings panel showing four themes, preview density, paranoid mode, the platform path limit, symlink handling and token behaviour" />
 
-Four themes, row density, paranoid mode, path-limit handling, and what to do
-when a file has no value for a token.
+Language, four themes, row density, paranoid mode, path-limit handling, and what
+to do when a file has no value for a token.
 
 </td>
 </tr>
@@ -300,6 +300,10 @@ choosing *Rename* from the card menu; the rule type stays visible beside it.
 - **Warns before Apply** when the target filesystem has rules your names may not survive
 - **Paranoid mode** hardlinks every original into a temp directory first
 - Presets as plain, shareable TOML, with import and export
+- **Export and import the rule list** as TOML or JSON, checked first and never
+  replacing your rules without asking
+- **Six languages**: English, German, Spanish, French, Brazilian Portuguese and
+  Simplified Chinese
 - **Watch a folder** and apply the stack to whatever arrives
 - Duplicate detection that can untick the copies
 - Files with a missing token can be **left alone** instead of named after a stand-in
@@ -330,9 +334,9 @@ also on [GitHub Releases](../../releases).
 The Linux packages install a desktop entry, so ZRename appears in your
 application menu and in a file manager's **Open with** for folders.
 
-With NVIDIA's own driver on Linux, ZRename has WebKit draw its text on the
-CPU, because menus opened without their text there. Start it with
-`WEBKIT_SKIA_ENABLE_CPU_RENDERING=0` to go back to GPU drawing.
+ZRename speaks **English, Deutsch, Español, Français, Português (Brasil)** and
+**简体中文**. It follows the language of your system, and **Settings → Language**
+changes it on the spot. The command line stays in English.
 
 ---
 
@@ -480,6 +484,16 @@ mode = "lower"
 `label` is saved with it and shown in place of the rule type when the preset is
 loaded; leave it out and the rule type is used.
 
+### Moving rules to another computer
+
+The **⇅** button above the rule list exports the current rules as TOML or JSON
+and imports them again. A file keeps the order, names, on/off state, scope,
+patterns and every option. On import it is read and checked first, and when you
+already have rules ZRename shows what is in the file and asks whether to replace
+yours or add the new ones after them. A file that cannot be used changes
+nothing. Exported files also work on the command line:
+`zrename run --preset my-rules.json …`.
+
 ---
 
 ## Filters
@@ -597,14 +611,20 @@ crates/zrename-core/   the engine: scan, plan, validate, journal, execute.
 crates/zrename-cli/    the command line, over the same engine
 src-tauri/             the desktop shell and its IPC commands
 src/                   React 19 frontend
+src/lib/i18n/          one file per language
 ```
+
+To add a language, copy `src/lib/i18n/en.ts`, translate the texts and list the
+file in `src/lib/i18n/index.ts`. The type check and `pnpm test` point out
+anything that is missing.
 
 ### Tests
 
 ```sh
-cargo test --workspace   # 296: rules, token parsing, filesystem profiles, cycle
+cargo test --workspace   # 297: rules, token parsing, filesystem profiles, cycle
                          # detection, journal round-trips, real renames on disk
-pnpm test                # 50: diff rendering, size parsing, rule summaries, filters, menus, rule scope
+pnpm test                # 75: diff rendering, size parsing, rule summaries, filters, menus,
+                         # languages, rule export and import
 ```
 
 ---

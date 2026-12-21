@@ -1,40 +1,18 @@
-import type { RuleKind, RuleName, RuleProblem, RuleSpec, Scope } from "../types";
+import type { CaseStyle, RuleKind, RuleName, RuleProblem, RuleSpec, Scope } from "../types";
+import { t, tn } from "./i18n";
+import { explain } from "./i18n/engine";
 
-export const RULE_LABELS: Record<RuleName, string> = {
-  replace: "Find & Replace",
-  case: "Case",
-  insert: "Insert",
-  remove: "Remove",
-  trim: "Trim",
-  number: "Numbering",
-  extension: "Extension",
-  sanitise: "Sanitise",
-  template: "Template",
-  move_into: "Move into folders",
-  csv_map: "CSV mapping",
-};
+export const ruleLabel = (kind: RuleName): string => t(`rule_${kind}`);
+
+export const ruleHint = (kind: RuleName): string => t(`rule_${kind}_hint`);
 
 export const RULE_ORDER: RuleName[] = [
   "replace", "case", "insert", "remove", "trim",
   "number", "extension", "sanitise", "template", "move_into", "csv_map",
 ];
 
-export const RULE_HINTS: Record<RuleName, string> = {
-  replace: "Swap text, plainly or by regex with $1 capture groups",
-  case: "lower, UPPER, Title, camel, snake, kebab",
-  insert: "Add text at a position or around a marker",
-  remove: "Delete a range, a set of characters, or every digit",
-  trim: "Strip surrounding whitespace and collapse runs of spaces",
-  number: "Sequential numbering with padding and per-folder reset",
-  extension: "Change, lowercase or drop the extension",
-  sanitise: "Remove illegal characters and transliterate accents",
-  template: "Rebuild the name from tokens such as %exif:DateTimeOriginal%",
-  move_into: "File results into subfolders derived from tokens",
-  csv_map: "Rename from an external old,new list",
-};
-
 export function ruleTitle(rule: RuleSpec): string {
-  return rule.label?.trim() || RULE_LABELS[rule.kind];
+  return rule.label?.trim() || ruleLabel(rule.kind);
 }
 
 export function cleanLabel(text: string): string | undefined {
@@ -92,13 +70,28 @@ function ellipsis(s: string, max = 22): string {
   return s.slice(0, max - 1) + "…";
 }
 
+const quoted = (text: string, max?: number): string => t("quoted", { text: ellipsis(text, max) });
+
+export function styleLabel(style: CaseStyle): string {
+  switch (style) {
+    case "lower": return t("style_lower");
+    case "upper": return t("style_upper");
+    case "title": return t("style_title");
+    case "sentence": return t("style_sentence");
+    case "camel": return "camelCase";
+    case "pascal": return "PascalCase";
+    case "snake": return "snake_case";
+    case "kebab": return "kebab-case";
+  }
+}
+
 function positionLabel(r: { at: string; index?: number; marker?: string }): string {
   switch (r.at) {
-    case "prefix": return "at the start";
-    case "suffix": return "at the end";
-    case "index": return `at position ${r.index ?? 0}`;
-    case "before": return `before “${ellipsis(r.marker ?? "", 10)}”`;
-    case "after": return `after “${ellipsis(r.marker ?? "", 10)}”`;
+    case "prefix": return t("sum_at_start");
+    case "suffix": return t("sum_at_end");
+    case "index": return t("sum_at_index", { n: r.index ?? 0 });
+    case "before": return t("sum_before", { marker: ellipsis(r.marker ?? "", 10) });
+    case "after": return t("sum_after", { marker: ellipsis(r.marker ?? "", 10) });
     default: return "";
   }
 }
@@ -107,74 +100,69 @@ export function summariseRule(rule: RuleSpec): string {
   const base = describeRule(rule);
   const kept = rule.protect ?? [];
   if (kept.length === 0) return base;
-  return `${base} · keeps ${kept.map((p) => `“${ellipsis(p, 14)}”`).join(", ")}`;
+  return `${base} · ${t("sum_keeps", { what: kept.map((p) => quoted(p, 14)).join(", ") })}`;
 }
 
 function describeRule(rule: RuleSpec): string {
+  const unset = t("sum_unset");
   switch (rule.kind) {
     case "replace": {
-      if (!rule.find) return "not configured";
-      const mode = rule.regex ? "regex" : "text";
-      const to = rule.with ? ellipsis(rule.with) : "nothing";
-      return `${mode} “${ellipsis(rule.find)}” → “${to}”`;
+      if (!rule.find) return unset;
+      const mode = rule.regex ? t("sum_regex") : t("sum_text");
+      const to = rule.with ? quoted(rule.with) : t("sum_nothing");
+      return `${mode} ${quoted(rule.find)} → ${to}`;
     }
-    case "case": {
-      const names: Record<string, string> = {
-        lower: "lowercase", upper: "UPPERCASE", title: "Title Case",
-        sentence: "Sentence case", camel: "camelCase", pascal: "PascalCase",
-        snake: "snake_case", kebab: "kebab-case",
-      };
-      return names[rule.style] ?? rule.style;
-    }
+    case "case":
+      return styleLabel(rule.style);
     case "insert":
-      return rule.text
-        ? `“${ellipsis(rule.text)}” ${positionLabel(rule)}`
-        : "not configured";
+      return rule.text ? `${quoted(rule.text)} ${positionLabel(rule)}` : unset;
     case "remove":
       switch (rule.what) {
-        case "range": return `characters ${rule.from} to ${rule.to}`;
-        case "chars": return rule.chars ? `characters “${ellipsis(rule.chars)}”` : "not configured";
-        case "word": return rule.word ? `“${ellipsis(rule.word)}”${rule.all ? " everywhere" : " once"}` : "not configured";
-        case "digits": return "every digit";
-        case "duplicates": return rule.text ? `repeats of “${ellipsis(rule.text)}”` : "not configured";
+        case "range": return t("sum_range", { from: rule.from, to: rule.to });
+        case "chars": return rule.chars ? t("sum_chars", { text: ellipsis(rule.chars) }) : unset;
+        case "word": return rule.word ? t(rule.all ? "sum_word_all" : "sum_word_once", { text: ellipsis(rule.word) }) : unset;
+        case "digits": return t("sum_digits");
+        case "duplicates": return rule.text ? t("sum_repeats", { text: ellipsis(rule.text) }) : unset;
       }
       return "";
     case "trim": {
       const bits: string[] = [];
-      if (rule.whitespace) bits.push("whitespace");
-      if (rule.chars) bits.push(`“${ellipsis(rule.chars, 8)}”`);
-      if (rule.collapse_spaces) bits.push("collapse spaces");
-      return bits.length ? bits.join(", ") : "nothing selected";
+      if (rule.whitespace) bits.push(t("sum_whitespace"));
+      if (rule.chars) bits.push(quoted(rule.chars, 8));
+      if (rule.collapse_spaces) bits.push(t("sum_collapse"));
+      return bits.length ? bits.join(", ") : t("sum_none_selected");
     }
     case "number": {
-      const pad = rule.pad > 1 ? `, padded to ${rule.pad}` : "";
-      const reset = rule.reset_per_folder ? ", per folder" : "";
-      const step = rule.step !== 1 ? ` step ${rule.step}` : "";
-      return `from ${rule.start}${step}${pad}${reset}, ${positionLabel(rule)}`;
+      const bits = [t("sum_from", { n: rule.start })];
+      if (rule.step !== 1) bits.push(t("sum_step", { n: rule.step }));
+      if (rule.pad > 1) bits.push(t("sum_padded", { n: rule.pad }));
+      if (rule.reset_per_folder) bits.push(t("sum_per_folder"));
+      bits.push(positionLabel(rule));
+      return bits.join(", ");
     }
     case "extension":
       switch (rule.mode) {
-        case "set": return rule.ext ? `set to .${rule.ext}` : "not configured";
-        case "fill": return rule.ext ? `.${rule.ext} when missing` : "not configured";
-        case "lower": return "lowercase";
-        case "upper": return "UPPERCASE";
-        case "remove": return "removed";
+        case "set": return rule.ext ? t("sum_ext_set", { ext: rule.ext }) : unset;
+        case "fill": return rule.ext ? t("sum_ext_fill", { ext: rule.ext }) : unset;
+        case "lower": return t("style_lower");
+        case "upper": return t("style_upper");
+        case "remove": return t("sum_ext_removed");
       }
       return "";
     case "sanitise": {
       const bits: string[] = [];
-      if (rule.illegal) bits.push("illegal characters");
-      if (rule.transliterate) bits.push("transliterate");
-      if (rule.collapse_spaces) bits.push("collapse spaces");
-      if (rule.trim_dots_spaces) bits.push("trim dots");
-      return bits.length ? bits.join(", ") : "nothing selected";
+      if (rule.illegal) bits.push(t("sum_illegal"));
+      if (rule.transliterate) bits.push(t("sum_transliterate"));
+      if (rule.collapse_spaces) bits.push(t("sum_collapse"));
+      if (rule.trim_dots_spaces) bits.push(t("sum_trim_dots"));
+      return bits.length ? bits.join(", ") : t("sum_none_selected");
     }
     case "template":
-      return rule.template ? ellipsis(rule.template, 30) : "not configured";
+      return rule.template ? ellipsis(rule.template, 30) : unset;
     case "move_into":
-      return rule.template ? `→ ${ellipsis(rule.template, 26)}` : "not configured";
+      return rule.template ? `→ ${ellipsis(rule.template, 26)}` : unset;
     case "csv_map":
-      return rule.path ? ellipsis(rule.path.split(/[\\/]/).pop() ?? rule.path, 26) : "no file chosen";
+      return rule.path ? ellipsis(rule.path.split(/[\\/]/).pop() ?? rule.path, 26) : t("sum_no_file");
   }
 }
 
@@ -201,14 +189,16 @@ export function isConfigured(rule: RuleSpec): boolean {
 export function describeProblems(rules: RuleSpec[], problems: RuleProblem[]): string {
   if (problems.length === 0) return "";
   const at = rules.findIndex((r) => r.id === problems[0].id);
-  const which = at < 0 ? "A rule" : `Rule ${at + 1}, “${ruleTitle(rules[at])}”,`;
+  const why = explain(problems[0].message);
+  const first =
+    at < 0
+      ? t("problem_some_rule", { why })
+      : t("problem_rule", { n: at + 1, name: ruleTitle(rules[at]), why });
   const rest = problems.length - 1;
-  const others = rest > 0 ? ` ${rest} more rule${rest === 1 ? " has" : "s have"} a problem too.` : "";
-  return `${which} cannot run: ${problems[0].message}.${others}`;
+  return rest > 0 ? `${first} ${tn("problem_more", rest)}` : first;
 }
 
 export function scopeLabel(scope: Scope): string {
-  if (scope.stem && scope.ext) return scope.whole ? "name + ext as one" : "name + ext";
-  if (scope.ext) return "extension";
-  return "name";
+  if (scope.stem && scope.ext) return t(scope.whole ? "scope_whole" : "scope_both");
+  return t(scope.ext ? "scope_ext" : "scope_name");
 }

@@ -1,4 +1,5 @@
 import type { DiffSpan } from "../types";
+import { currentLanguage, locale } from "./i18n";
 
 export interface Part { text: string; ws: boolean }
 
@@ -53,7 +54,7 @@ export function sideText(spans: DiffSpan[], side: "old" | "new"): string {
 }
 
 export function formatCount(n: number): string {
-  return n.toLocaleString("en-US");
+  return n.toLocaleString(locale());
 }
 
 export function formatBytes(n: number): string {
@@ -65,7 +66,9 @@ export function formatBytes(n: number): string {
     v /= 1024;
     i++;
   }
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+  const digits = v < 10 ? 1 : 0;
+  const shown = v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${shown} ${units[i]}`;
 }
 
 export function formatBatchTime(id: string): string {
@@ -77,7 +80,12 @@ export function formatBatchTime(id: string): string {
     today.getFullYear() === Number(y) &&
     today.getMonth() + 1 === Number(mo) &&
     today.getDate() === Number(d);
-  return sameDay ? `${h}:${min}` : `${d}/${mo} ${h}:${min}`;
+  if (sameDay) return `${h}:${min}`;
+  const day = new Date(Number(y), Number(mo) - 1, Number(d)).toLocaleDateString(
+    currentLanguage() === "en" ? "en-GB" : locale(),
+    { day: "2-digit", month: "2-digit" },
+  );
+  return `${day} ${h}:${min}`;
 }
 
 export function middleEllipsis(s: string, max: number): string {

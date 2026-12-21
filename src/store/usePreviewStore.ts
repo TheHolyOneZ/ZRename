@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { t } from "../lib/i18n";
 import { api, describeError } from "../lib/tauri";
 import { toast } from "./useToastStore";
 import type { Row } from "../types";
@@ -67,7 +68,7 @@ export const usePreviewStore = create<PreviewState>((set, get) => ({
       .catch((e) => {
         if (mine !== seq) return;
         set({ loading: false });
-        toast.error("Could not read the preview", describeError(e));
+        toast.error(t("say_preview_failed"), describeError(e));
       });
   },
 

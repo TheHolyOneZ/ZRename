@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { applyLanguage, type LanguageChoice } from "../lib/i18n";
 import type { MissingToken, ScanOptions, ThemeName } from "../types";
 
 interface SettingsState {
   theme: ThemeName;
+  language: LanguageChoice;
   comfortable: boolean;
   paranoid: boolean;
   placeholder: string;
@@ -20,6 +22,7 @@ interface SettingsState {
   lastScanOptions: ScanOptions | null;
   lastPreset: string | null;
   setTheme: (t: ThemeName) => void;
+  setLanguage: (l: LanguageChoice) => void;
   set: <K extends keyof SettingsState>(key: K, value: SettingsState[K]) => void;
 }
 
@@ -27,6 +30,7 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       theme: "bench",
+      language: "auto",
       comfortable: false,
       paranoid: false,
       placeholder: "_",
@@ -44,15 +48,20 @@ export const useSettingsStore = create<SettingsState>()(
         document.documentElement.dataset.theme = theme;
         set({ theme });
       },
+      setLanguage: (language) => {
+        applyLanguage(language);
+        set({ language });
+      },
       set: (key, value) => set({ [key]: value } as never),
     }),
     { name: "zrename.settings" },
   ),
 );
 
-export function initTheme() {
-  const theme = useSettingsStore.getState().theme;
+export function initLook() {
+  const { theme, language } = useSettingsStore.getState();
   document.documentElement.dataset.theme = theme;
+  applyLanguage(language);
 }
 
 export function rowHeight(comfortable: boolean): number {

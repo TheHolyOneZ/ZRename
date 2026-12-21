@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Copy, Loader2 } from "lucide-react";
 import { useSessionStore } from "../store/useSessionStore";
+import { t as say, tn, useT } from "../lib/i18n";
 import { api, describeError } from "../lib/tauri";
 import { formatBytes } from "../lib/format";
 import { toast } from "../store/useToastStore";
@@ -8,6 +9,7 @@ import type { DupeGroup } from "../types";
 import { Modal } from "./Modal";
 
 export function Duplicates({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const [groups, setGroups] = useState<DupeGroup[] | null>(null);
   const [busy, setBusy] = useState(false);
   const excludeRows = useSessionStore((s) => s.excludeRows);
@@ -19,30 +21,28 @@ export function Duplicates({ open, onClose }: { open: boolean; onClose: () => vo
     api
       .findDupes()
       .then(setGroups)
-      .catch((e) => toast.error("Could not scan for duplicates", describeError(e)))
+      .catch((e) => toast.error(say("dupes_failed"), describeError(e)))
       .finally(() => setBusy(false));
   }, [open]);
 
   const wasted = (groups ?? []).reduce((n, g) => n + g.size * (g.names.length - 1), 0);
 
   return (
-    <Modal open={open} onClose={onClose} title="Duplicate content" width={560}>
+    <Modal open={open} onClose={onClose} title={t("dupes_title")} width={560}>
       {busy ? (
         <div className="flex items-center gap-2 py-6 justify-center text-[12px]" style={{ color: "var(--text-3)" }}>
           <Loader2 size={14} className="animate-spin" />
-          Hashing candidates…
+          {t("dupes_busy")}
         </div>
       ) : !groups || groups.length === 0 ? (
         <p className="text-[12px] py-4 text-center" style={{ color: "var(--text-3)" }}>
-          No two files in this selection have identical content.
+          {t("dupes_none")}
         </p>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex items-start gap-2">
             <p className="text-[11.5px] flex-1" style={{ color: "var(--text-2)" }}>
-              {groups.length} group{groups.length === 1 ? "" : "s"} · {formatBytes(wasted)} held in
-              copies. Nothing is deleted here — unticking only leaves those files
-              out of the rename.
+              {tn("dupes_found", groups.length, { size: formatBytes(wasted) })}
             </p>
             <button
               className="btn shrink-0"
@@ -52,7 +52,7 @@ export function Duplicates({ open, onClose }: { open: boolean; onClose: () => vo
                 onClose();
               }}
             >
-              Untick the copies
+              {t("dupes_untick")}
             </button>
           </div>
 
@@ -62,7 +62,7 @@ export function Duplicates({ open, onClose }: { open: boolean; onClose: () => vo
                 <div className="flex items-center gap-2 mb-1">
                   <Copy size={11} style={{ color: "var(--text-3)" }} />
                   <span className="text-[11px]" style={{ color: "var(--text-2)" }}>
-                    {g.names.length} copies · {formatBytes(g.size)} each
+                    {tn("dupes_copies", g.names.length, { size: formatBytes(g.size) })}
                   </span>
                   <span className="mono text-[10px]" style={{ color: "var(--text-3)" }}>{g.hash}</span>
                 </div>
@@ -72,7 +72,7 @@ export function Duplicates({ open, onClose }: { open: boolean; onClose: () => vo
                       {n}
                       {i === 0 && (
                         <span className="ml-1.5 !text-[10px]" style={{ color: "var(--text-3)" }}>
-                          kept
+                          {t("dupes_kept")}
                         </span>
                       )}
                     </span>

@@ -5,6 +5,38 @@ Downloads for every version are on the
 [releases page](https://github.com/TheHolyOneZ/ZRename/releases) and at
 [zsync.eu/zrename](https://zsync.eu/zrename/).
 
+## [0.1.7] — 2026-12-21
+
+ZRename speaks six languages, rules can be moved to another computer in one
+file, and menus should no longer open empty on NVIDIA.
+
+### New
+
+- **ZRename in your language.** English, German, Spanish, French, Brazilian
+  Portuguese and Simplified Chinese. It follows your system, and **Settings →
+  Language** switches it without a restart. Error messages, the preview and the
+  presets that ship with the app are translated too.
+  ([#6](https://github.com/TheHolyOneZ/ZRename/issues/6))
+- **Export and import rules.** The new **⇅** button above the rule list writes
+  all rules to a TOML or JSON file, with their order, names, on/off state, scope
+  and options, and reads them back. The file is checked first. If you already
+  have rules, you see what is in the file and choose to replace yours or add the
+  new ones after them. A file that cannot be used changes nothing.
+  ([#9](https://github.com/TheHolyOneZ/ZRename/issues/9))
+
+### Fixed
+
+- **Menus that open without text.** On NVIDIA with Linux, lists such as **Order
+  by** still opened empty in 0.1.6. Moving the mouse showed that the text was
+  there and only got lost the first time the menu was drawn. Menus now open in
+  their final place and draw themselves a second time right away. The CPU
+  drawing added in 0.1.6 did not help and is gone.
+  ([#5](https://github.com/TheHolyOneZ/ZRename/issues/5))
+- Loading a preset also uses its setting for **When a name is taken**. *Sanitise
+  for USB/FAT32* adds (2), (3) as intended.
+- Importing a preset no longer replaces one of yours that has the same name. It
+  is added as *Name (2)*.
+
 ## [0.1.6] — 2026-12-20
 
 Find & Replace can reach across the dot and understands lookarounds, and menus
@@ -141,6 +173,7 @@ with error messages.
 
 - First public release.
 
+[0.1.7]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.7
 [0.1.6]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.6
 [0.1.5]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.5
 [0.1.4]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.4

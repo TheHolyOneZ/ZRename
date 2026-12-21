@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use zrename_core::export;
-use zrename_core::model::{DiffSpan, Plan, PlanRow, RowStatus};
+use zrename_core::model::{DiffSpan, Plan, PlanRow, RowStatus, RuleSpec};
 use zrename_core::rules::RuleProblem;
 
 #[derive(Serialize)]
@@ -30,8 +30,6 @@ pub struct SummaryDto {
     pub reserved: usize,
     pub blocking: usize,
     pub can_apply: bool,
-    pub summary_line: String,
-    pub apply_label: String,
     pub fs_name: String,
     pub rule_problems: Vec<RuleProblem>,
 }
@@ -50,8 +48,6 @@ impl SummaryDto {
             reserved: s.reserved,
             blocking: s.blocking(),
             can_apply: s.can_apply() && problems.is_empty(),
-            summary_line: export::summary_line(plan),
-            apply_label: export::apply_label(plan),
             fs_name: plan.profile.name.clone(),
             rule_problems: problems.to_vec(),
         }
@@ -69,12 +65,17 @@ impl SummaryDto {
             reserved: 0,
             blocking: 0,
             can_apply: false,
-            summary_line: "Nothing loaded".into(),
-            apply_label: "Apply".into(),
             fs_name: String::new(),
             rule_problems: Vec::new(),
         }
     }
+}
+
+#[derive(Serialize)]
+pub struct RulesFile {
+    pub name: String,
+    pub rules: Vec<RuleSpec>,
+    pub problems: Vec<RuleProblem>,
 }
 
 #[derive(Serialize)]

@@ -99,6 +99,18 @@ export function Checkbox({
   );
 }
 
+export function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((part, i) => {
+        if (part.startsWith("`")) return <code key={i} className="mono">{part.slice(1, -1)}</code>;
+        if (part.startsWith("**")) return <b key={i}>{part.slice(2, -2)}</b>;
+        return part;
+      })}
+    </>
+  );
+}
+
 export interface Option<T extends string = string> {
   value: T;
   label: string;
@@ -125,15 +137,16 @@ export function Select<T extends string>({
 
   const current = options.find((o) => o.value === value);
 
-  useEffect(() => {
-    if (open) setActive(Math.max(0, options.findIndex((o) => o.value === value)));
-  }, [open]);
+  function show() {
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    setOpen(true);
+  }
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (!open) {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
         e.preventDefault();
-        setOpen(true);
+        show();
       }
       return;
     }
@@ -166,7 +179,7 @@ export function Select<T extends string>({
         aria-label={ariaLabel}
         className="zr-select"
         data-open={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? close() : show())}
         onKeyDown={onKeyDown}
       >
         <span className="truncate flex-1 text-left" style={{ color: current ? "var(--text)" : "var(--text-3)" }}>
@@ -200,9 +213,9 @@ export function Select<T extends string>({
                 <CheckIcon />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{o.label}</span>
+                <span className="block">{o.label}</span>
                 {o.hint && (
-                  <span className="block truncate text-[10.5px]" style={{ color: "var(--text-3)" }}>
+                  <span className="block text-[10.5px]" style={{ color: "var(--text-3)" }}>
                     {o.hint}
                   </span>
                 )}
@@ -295,6 +308,23 @@ export function TextField({
   );
 }
 
+const LATE_REPAINT_MS = 150;
+
+export function repaintOnceShown(menu: HTMLElement): () => void {
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      menu.dataset.repaint = "first";
+    });
+  });
+  const late = setTimeout(() => {
+    menu.dataset.repaint = "done";
+  }, LATE_REPAINT_MS);
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(late);
+  };
+}
+
 export function Popover({
   anchor,
   open,
@@ -312,23 +342,14 @@ export function Popover({
   align?: "left" | "right";
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [minWidth, setMinWidth] = useState<number>();
   const [box, setBox] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !anchor.current) {
       setBox(null);
-      setMinWidth(undefined);
       return;
     }
     const a = anchor.current.getBoundingClientRect();
-
-    const wantMin = width === "anchor" ? a.width : undefined;
-    if (wantMin !== minWidth) {
-      setMinWidth(wantMin);
-      return;
-    }
-
     const el = menuRef.current;
     const w = el?.offsetWidth ?? (typeof width === "number" ? width : a.width);
     const h = el?.offsetHeight ?? 0;
@@ -340,7 +361,11 @@ export function Popover({
 
     const left = align === "right" ? a.right - w : a.left;
     setBox({ top, left: Math.max(gap, Math.min(left, window.innerWidth - w - gap)) });
-  }, [open, anchor, width, align, children, minWidth]);
+  }, [open, anchor, width, align, children]);
+
+  useEffect(() => {
+    if (open && menuRef.current) return repaintOnceShown(menuRef.current);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -396,16 +421,14 @@ export function Popover({
     <div
       ref={menuRef}
       data-zr-popover=""
-      data-placed={box ? "true" : undefined}
       className="zr-menu"
       style={{
         position: "fixed",
         width: width === "anchor" ? undefined : width,
-        minWidth,
+        minWidth: width === "anchor" ? start?.width : undefined,
         maxWidth: "min(380px, 92vw)",
         top: box?.top ?? start?.bottom ?? 0,
         left: box?.left ?? start?.left ?? 0,
-        visibility: box ? "visible" : "hidden",
       }}
     >
       {children}

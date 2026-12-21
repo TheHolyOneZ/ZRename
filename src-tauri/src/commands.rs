@@ -507,15 +507,31 @@ pub fn delete_preset(name: String) -> Res<()> {
 
 #[tauri::command(async)]
 pub fn import_preset(path: String) -> Res<Preset> {
-    let p = Preset::load(std::path::Path::new(&path)).map_err(err)?;
     let dir = presets::default_dir().map_err(err)?;
-    p.save(&dir).map_err(err)?;
-    Ok(p)
+    Preset::load(Path::new(&path))
+        .and_then(|p| p.add_to(&dir))
+        .map_err(err)
 }
 
 #[tauri::command(async)]
-pub fn export_preset(preset: Preset, path: String) -> Res<String> {
-    write_chosen(&path, "toml", &preset.to_toml().map_err(err)?)
+pub fn read_rules(path: String) -> Res<RulesFile> {
+    let preset = Preset::load_rules(Path::new(&path)).map_err(err)?;
+    let (_, problems) = rules::compile_usable(&preset.rules);
+    Ok(RulesFile {
+        name: preset.name,
+        rules: preset.rules,
+        problems,
+    })
+}
+
+#[tauri::command(async)]
+pub fn export_rules(preset: Preset, format: String, path: String) -> Res<String> {
+    let text = match format.as_str() {
+        "json" => preset.to_json(),
+        _ => preset.to_toml(),
+    }
+    .map_err(err)?;
+    write_chosen(&path, &format, &text)
 }
 
 fn write_chosen(path: &str, extension: &str, contents: &str) -> Res<String> {
@@ -746,6 +762,30 @@ mod tests {
 
         assert_eq!(write_chosen(&written, "md", "three").unwrap(), written);
         assert_eq!(std::fs::read_to_string(&written).unwrap(), "three");
+    }
+
+    #[test]
+    fn exported_rules_can_be_read_back_with_what_still_needs_fixing() {
+        let dir = tempfile::tempdir().unwrap();
+        let preset = Preset::new(
+            "Mine",
+            vec![replace("a", "b", false), replace("(\\d", "x", true)],
+        );
+        for format in ["toml", "json"] {
+            let bare = dir.path().join(format!("mine-{format}"));
+            let bare = bare.to_string_lossy().into_owned();
+            let written = export_rules(preset.clone(), format.into(), bare.clone()).unwrap();
+            assert_eq!(written, format!("{bare}.{format}"));
+
+            let back = read_rules(written).unwrap();
+            assert_eq!(back.name, "Mine");
+            assert_eq!(back.rules.len(), 2);
+            assert_eq!(back.rules[0].kind, preset.rules[0].kind);
+            assert_eq!(back.problems.len(), 1);
+            assert_eq!(back.problems[0].id, back.rules[1].id);
+            assert_eq!(back.problems[0].message, "unclosed group");
+        }
+        assert!(read_rules(dir.path().to_string_lossy().into_owned()).is_err());
     }
 
     #[test]

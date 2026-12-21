@@ -1,6 +1,6 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Select } from "./ui";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,18 +43,40 @@ function openMenu(): HTMLElement {
 describe("Select", () => {
   it("shows every option label as soon as it opens", () => {
     const menu = openMenu();
-    expect(menu.dataset.placed).toBe("true");
-    expect(menu.style.visibility).toBe("visible");
+    expect(menu.style.visibility).toBe("");
     const labels = Array.from(menu.querySelectorAll("[role=option]")).map((o) => o.textContent);
     expect(labels).toEqual(["Name (natural)", "Name (exact)", "Size"]);
+    expect(menu.querySelector(".truncate")).toBeNull();
   });
 
-  it("opens in place with no fade, which WebKitGTK sometimes painted without text", () => {
+  it("marks the current entry in the very first render", () => {
+    const seen: (string | null)[] = [];
+    const watch = new MutationObserver((changes) => {
+      for (const c of changes) if (c.attributeName === "data-active") seen.push(c.oldValue);
+    });
+    watch.observe(document.body, { subtree: true, attributes: true, attributeOldValue: true });
     const menu = openMenu();
-    expect(menu.classList.contains("fade-in")).toBe(false);
-    expect(menu.style.animation).toBe("");
-    expect(menu.style.top).not.toBe("-9999px");
-    expect(menu.style.left).not.toBe("-9999px");
+    const changed = watch.takeRecords().filter((c) => c.attributeName === "data-active");
+    watch.disconnect();
+    expect(changed).toEqual([]);
+    expect(seen).toEqual([]);
+    expect(menu.querySelector("[data-active=true]")?.textContent).toBe("Name (natural)");
+  });
+
+  it("repaints itself after it is on screen, because WebKitGTK can lose the first text", async () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout"] });
+    try {
+      const menu = openMenu();
+      expect(menu.dataset.repaint).toBeUndefined();
+      vi.advanceTimersToNextFrame();
+      expect(menu.dataset.repaint).toBeUndefined();
+      vi.advanceTimersToNextFrame();
+      expect(menu.dataset.repaint).toBe("first");
+      vi.advanceTimersByTime(200);
+      expect(menu.dataset.repaint).toBe("done");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("picks an option and closes", () => {
