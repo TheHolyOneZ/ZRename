@@ -5,6 +5,33 @@ Downloads for every version are on the
 [releases page](https://github.com/TheHolyOneZ/ZRename/releases) and at
 [zsync.eu/zrename](https://zsync.eu/zrename/).
 
+## [0.1.8] — 2026-12-29
+
+The folder you drop in can be renamed as well, rules can be searched by name,
+and undo puts folders back together with everything in them.
+
+### New
+
+- **Rename the dropped folder itself.** Tick **Include the dropped folder
+  itself** in the filters and the folder shows up in the preview next to what is
+  in it, without its neighbours. ZRename keeps the folder open under its new
+  name. On the command line it is `--include-root`.
+  ([#11](https://github.com/TheHolyOneZ/ZRename/issues/11))
+- **Search in the Add menu.** Type part of a rule's name, for example `num`, and
+  pick it with the arrow keys and <kbd>Enter</kbd>.
+  ([#10](https://github.com/TheHolyOneZ/ZRename/issues/10))
+
+### Fixed
+
+- Undo left files behind when a folder and its contents were renamed in one go,
+  and when files had swapped names or moved up a name each. It now goes back
+  through the steps in reverse. This also works for batches from older versions.
+- Changing only upper and lower case of a folder and of the files in it no
+  longer fails on Windows.
+- Files you dropped in stay in the list under their new names after Apply.
+- Unticked files stay unticked when a filter changes. Before, the tick could move
+  to another file.
+
 ## [0.1.7] — 2026-12-21
 
 ZRename speaks six languages, rules can be moved to another computer in one
@@ -173,6 +200,7 @@ with error messages.
 
 - First public release.
 
+[0.1.8]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.8
 [0.1.7]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.7
 [0.1.6]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.6
 [0.1.5]: https://github.com/TheHolyOneZ/ZRename/releases/tag/v0.1.5

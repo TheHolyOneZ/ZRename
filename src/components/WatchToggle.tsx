@@ -27,7 +27,12 @@ export function WatchToggle() {
     const failed = listen<string>("zrename://watch-error", (e) => {
       toast.warn(say("watch_left"), explain(e.payload));
     });
+    const stopped = listen<string>("zrename://watch-stopped", (e) => {
+      setOn(false);
+      toast.error(say("watch_failed"), explain(e.payload));
+    });
     return () => {
+      stopped.then((f) => f()).catch(() => {});
       applied.then((f) => f()).catch(() => {});
       failed.then((f) => f()).catch(() => {});
     };

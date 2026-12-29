@@ -62,6 +62,9 @@ struct RunArgs {
     recursive: bool,
 
     #[arg(long)]
+    include_root: bool,
+
+    #[arg(long)]
     max_depth: Option<usize>,
 
     #[arg(long, value_delimiter = ',')]
@@ -122,13 +125,32 @@ fn run(args: RunArgs) -> Result<()> {
         scan_opts.extensions = args.ext.clone();
     }
 
-    let entries = scan(&args.paths, &scan_opts).context("scanning")?;
+    if args.include_root {
+        scan_opts.include_root = true;
+    }
+    let paths: Vec<PathBuf> = if scan_opts.include_root {
+        args.paths
+            .iter()
+            .map(|p| {
+                if p.file_name().is_some() {
+                    std::path::absolute(p)
+                } else {
+                    p.canonicalize()
+                }
+                .unwrap_or_else(|_| p.clone())
+            })
+            .collect()
+    } else {
+        args.paths.clone()
+    };
+
+    let entries = scan(&paths, &scan_opts).context("scanning")?;
     if entries.is_empty() {
         println!("Nothing matched.");
         return Ok(());
     }
 
-    let root = args.paths.first().cloned().unwrap_or_default();
+    let root = paths.first().cloned().unwrap_or_default();
     let conflict = preset
         .conflict
         .filter(|_| matches!(args.on_conflict, Conflict::Stop))
@@ -166,7 +188,7 @@ fn run(args: RunArgs) -> Result<()> {
     let report = execute(
         &plan.rows,
         &plan.profile,
-        &args.paths,
+        &paths,
         Some(preset.name.clone()),
         &ExecuteOptions {
             conflict,

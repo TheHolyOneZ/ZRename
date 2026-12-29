@@ -19,6 +19,8 @@ pub struct ScanOptions {
     #[serde(default)]
     pub include_dirs: bool,
     #[serde(default)]
+    pub include_root: bool,
+    #[serde(default)]
     pub include_hidden: bool,
     #[serde(default)]
     pub follow_symlinks: bool,
@@ -105,6 +107,7 @@ impl Default for ScanOptions {
             max_depth: None,
             include_files: true,
             include_dirs: false,
+            include_root: false,
             include_hidden: false,
             follow_symlinks: false,
             include_globs: Vec::new(),
@@ -287,6 +290,13 @@ pub fn scan_with_progress(
                 out.push(e);
             }
             continue;
+        }
+
+        if opts.include_root && root.file_name().is_some() {
+            let plain: PathBuf = root.components().collect();
+            if seen.insert(plain.clone()) {
+                out.push(entry_from(&plain, &root_meta, 0, false));
+            }
         }
 
         let depth_limit = if opts.recursive {

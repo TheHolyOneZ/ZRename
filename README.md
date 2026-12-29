@@ -295,6 +295,7 @@ choosing *Rename* from the card menu; the rule type stays visible beside it.
 
 - **Journalled undo** that survives a restart, with a history list per batch
 - Undo verifies size and modification time before moving anything
+- Undo puts folders back together with everything that was renamed in them
 - **Two-phase renames** for swap cycles and case-only changes
 - Conflict policy: stop · skip · suffix `(2)` · overwrite
 - **Warns before Apply** when the target filesystem has rules your names may not survive
@@ -510,6 +511,7 @@ Applied before any rule runs, so the preview only ever shows files you meant.
 | Modified range | a date on either side |
 | Subfolders | on, with an optional depth limit |
 | Folders and hidden files | off by default |
+| The dropped folder itself | off by default, renames the folder you opened as well |
 
 ---
 
@@ -531,6 +533,7 @@ zrename undo 2026-09-04T14-06-08.770                             # or a specific
 | Flag | |
 |---|---|
 | `--recursive`, `--max-depth N` | walk subfolders |
+| `--include-root` | rename the given folder itself as well |
 | `--ext jpg,png` | restrict by extension |
 | `--csv plan.csv` | write the plan instead of printing it |
 | `--on-conflict skip\|suffix\|overwrite` | what to do about a taken name |

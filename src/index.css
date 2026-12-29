@@ -246,6 +246,15 @@ button:focus-visible > .zr-check {
   font-size: 12px;
   line-height: 1.35;
 }
+.zr-menu-search {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  margin: -4px -4px 2px;
+  padding: 4px;
+  background: var(--raised);
+}
+.zr-menu-search ~ [role="listbox"] > .zr-menu-item { scroll-margin-top: 40px; }
 .zr-menu-item[data-active="true"],
 .zr-menu-item:focus-visible { background-color: var(--row-selected); outline: none; }
 .zr-menu[data-repaint="first"],

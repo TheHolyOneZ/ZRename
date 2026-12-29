@@ -1,6 +1,8 @@
 use crate::dto::RowQuery;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use zrename_core::execute::{relocate, Move};
 use zrename_core::metadata::LazyMetadata;
 use zrename_core::model::{FileEntry, Plan, RuleSpec};
 use zrename_core::plan::PlanOptions;
@@ -16,7 +18,7 @@ pub struct Session {
     pub plan: Option<Plan>,
     pub plan_opts: Option<PlanOptions>,
 
-    pub excluded: std::collections::HashSet<usize>,
+    pub excluded: HashSet<usize>,
     pub problems: Vec<RuleProblem>,
 
     view: Vec<usize>,
@@ -27,6 +29,44 @@ pub struct Session {
 impl Session {
     pub fn invalidate_view(&mut self) {
         self.view_valid = false;
+    }
+
+    pub fn set_entries(&mut self, entries: Vec<FileEntry>) {
+        let unticked: HashSet<PathBuf> = self
+            .excluded
+            .iter()
+            .filter_map(|&i| self.entries.get(i))
+            .map(|e| e.path.clone())
+            .collect();
+        self.excluded = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| unticked.contains(&e.path))
+            .map(|(i, _)| i)
+            .collect();
+        self.entries = entries;
+    }
+
+    pub fn follow(&mut self, moves: &[Move]) {
+        for root in self.roots.iter_mut() {
+            *root = relocate(root, moves);
+        }
+        let folders: Vec<Move> = moves.iter().filter(|m| m.is_dir).cloned().collect();
+        if folders.is_empty() {
+            return;
+        }
+        for &i in &self.excluded {
+            if let Some(entry) = self.entries.get_mut(i) {
+                entry.path = relocate(&entry.path, &folders);
+            }
+        }
+    }
+
+    pub fn root_names(&self) -> Vec<String> {
+        self.roots
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect()
     }
 
     pub fn options(&self) -> PlanOptions {
@@ -90,7 +130,12 @@ pub struct AppState {
     pub session: Mutex<Session>,
     pub meta: LazyMetadata,
 
-    pub watch: Mutex<Option<zrename_core::watch::Watch>>,
+    pub watch: Mutex<Option<Watching>>,
+}
+
+pub struct Watching {
+    pub _watch: zrename_core::watch::Watch,
+    pub preset: Option<String>,
 }
 
 impl AppState {

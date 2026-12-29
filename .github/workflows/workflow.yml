@@ -1,18 +1,7 @@
 name: Build installers
 
-
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version for the draft release tag, e.g. 0.1.7'
-        required: true
-        default: '0.1.7'
-      draft_release:
-        description: 'Also attach the installers to a draft release'
-        type: boolean
-        required: false
-        default: true
 
 env:
   CARGO_INCREMENTAL: 0
@@ -120,7 +109,18 @@ jobs:
     permissions:
       contents: write
 
+    env:
+      GH_TOKEN: ${{ github.token }}
+
     steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -131,29 +131,60 @@ jobs:
         run: |
           find . -mindepth 2 -type f -exec mv -t . {} +
           find . -mindepth 1 -type d -empty -delete
-          sha256sum ZRename_*_x64-setup.exe ZRename_*_amd64.deb \
-                    ZRename-*.x86_64.rpm ZRename_*_amd64.AppImage > SHA256SUMS.txt
+          sha256sum "ZRename_${VERSION}_x64-setup.exe" "ZRename_${VERSION}_amd64.deb" \
+                    "ZRename-${VERSION}"-*.x86_64.rpm "ZRename_${VERSION}_amd64.AppImage" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           ls -l
 
       - name: Upload everything as one artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zrename-${{ inputs.version }}-all
+          name: zrename-${{ env.VERSION }}-all
           path: out/*
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach to a draft release
-        if: ${{ inputs.draft_release }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ inputs.version }}
-          name: ZRename v${{ inputs.version }}
-          draft: true
-          prerelease: false
-          files: out/*
-          body: |
-            Installers built from `${{ github.sha }}`.
+      - name: Write the release text
+        run: |
+          awk -v head="## [$VERSION]" '
+            index($0, head) == 1 { on = 1; next }
+            on && (/^## / || /^\[[^]]+\]: /) { exit }
+            on { print }
+          ' CHANGELOG.md > body.md
+          grep -q '[^[:space:]]' body.md || { echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1; }
+          {
+            echo
+            echo "**Which file:** \`.exe\` for Windows 10 and 11, \`.deb\` for Debian, Ubuntu and Mint, \`.rpm\` for Fedora and openSUSE, \`.AppImage\` for any other Linux."
+          } >> body.md
+          cat body.md
 
-            
+      - name: Remove older drafts
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" > drafts.txt
+          while read -r id; do
+            echo "Deleting draft $id"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done < drafts.txt
+
+      - name: Move an existing tag to this commit
+        run: |
+          OLD=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          if [ -n "$OLD" ] && [ "$OLD" != "$GITHUB_SHA" ]; then
+            echo "Tag $TAG was at $OLD, moving it to $GITHUB_SHA"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
+              -f sha="$GITHUB_SHA" -F force=true --silent
+          fi
+
+      - name: Create the draft release
+        run: |
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="ZRename $TAG" \
+            -F body=@body.md -F draft=true -F prerelease=false --jq .id)
+          for file in out/*; do
+            echo "Uploading ${file##*/}"
+            gh api -X POST -H "Content-Type: application/octet-stream" --input "$file" --silent \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=${file##*/}"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID" --jq '.html_url, .assets[].name'

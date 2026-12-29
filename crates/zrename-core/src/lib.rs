@@ -17,7 +17,7 @@ pub mod validate;
 pub mod watch;
 
 pub use error::{CoreError, Result};
-pub use execute::{execute, ConflictPolicy, ExecuteOptions, ExecuteReport};
+pub use execute::{execute, ConflictPolicy, ExecuteOptions, ExecuteReport, Move};
 pub use journal::{Journal, UndoOptions, UndoReport};
 pub use metadata::LazyMetadata;
 pub use model::{

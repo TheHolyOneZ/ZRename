@@ -6,10 +6,10 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { ArrowDownUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
-import { RULE_ORDER, ruleHint, ruleLabel } from "../lib/rules";
 import { exportRules, importRules } from "../lib/rulesFile";
 import { useRuleStore } from "../store/useRuleStore";
 import { RuleCard } from "./RuleCard";
+import { RulePicker } from "./RulePicker";
 import { Popover } from "./ui";
 
 export function RuleStack() {
@@ -93,27 +93,16 @@ export function RuleStack() {
             <Plus size={12} />
             {t("rules_add")}
           </button>
-          <Popover anchor={addRef} open={addOpen} onDismiss={closeAdd} width={250}>
-            <div>
-              {RULE_ORDER.map((kind) => (
-                <button
-                  key={kind}
-                  className="zr-menu-item"
-                  onClick={() => {
-                    add(kind);
-                    setAddOpen(false);
-                  }}
-                >
-                  <span className="min-w-0">
-                    <span className="block">{ruleLabel(kind)}</span>
-                    <span className="block text-[10.5px] leading-snug" style={{ color: "var(--text-3)" }}>
-                      {ruleHint(kind)}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </Popover>
+          {addOpen && (
+            <RulePicker
+              anchor={addRef}
+              onClose={closeAdd}
+              onPick={(kind) => {
+                add(kind);
+                closeAdd();
+              }}
+            />
+          )}
         </div>
       </div>
 

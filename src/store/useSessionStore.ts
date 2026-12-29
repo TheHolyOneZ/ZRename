@@ -65,6 +65,18 @@ async function withoutBrokenFilters(options: ScanOptions): Promise<ScanOptions> 
   return usable;
 }
 
+function followRoots(roots: string[]) {
+  const { scan } = useSessionStore.getState();
+  if (!scan || roots.length !== scan.roots.length) return;
+  const now = new Map(scan.roots.map((old, i) => [old, roots[i]]));
+  if (scan.roots.every((old) => now.get(old) === old)) return;
+  const renamed = (list: string[]) => [...new Set(list.map((p) => now.get(p) ?? p))];
+  const settings = useSettingsStore.getState();
+  settings.set("lastRoots", renamed(settings.lastRoots));
+  settings.set("recentFolders", renamed(settings.recentFolders));
+  useSessionStore.setState({ scan: { ...scan, roots } });
+}
+
 export const useSessionStore = create<SessionState>((set, get) => ({
   caps: null,
   scan: null,
@@ -113,7 +125,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       }
 
       if (settings.lastScanOptions) {
-        set({ scanOptions: await withoutBrokenFilters(settings.lastScanOptions) });
+        set({ scanOptions: await withoutBrokenFilters({ ...defaultScanOptions(), ...settings.lastScanOptions }) });
       }
       if (settings.lastPreset && !get().presetName) set({ presetName: settings.lastPreset });
       if (settings.lastRoots.length > 0) await get().load(settings.lastRoots, false);
@@ -244,6 +256,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     try {
       const result = await api.apply(presetName, useSettingsStore.getState().paranoid);
       set({ lastApply: result });
+      followRoots(result.roots);
 
       if (result.clean) {
         toast.success(tn("bar_renamed", result.renamed));
@@ -275,6 +288,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set({ busy: true });
     try {
       const r = await api.undoBatch(id, force);
+      followRoots(r.roots);
       if (r.clean) {
         toast.success(tn("say_put_back", r.reverted));
       } else {

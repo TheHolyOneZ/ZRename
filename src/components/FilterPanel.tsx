@@ -94,6 +94,7 @@ export function FilterPanel() {
           )}
 
           <Check label={t("filter_folders")} checked={scanOptions.include_dirs} onChange={(v) => setScanOptions({ include_dirs: v })} />
+          <Check label={t("filter_root")} checked={scanOptions.include_root} onChange={(v) => setScanOptions({ include_root: v })} />
           <Check label={t("filter_hidden")} checked={scanOptions.include_hidden} onChange={(v) => setScanOptions({ include_hidden: v })} />
 
           <button

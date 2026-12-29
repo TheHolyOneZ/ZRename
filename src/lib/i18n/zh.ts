@@ -106,6 +106,8 @@ export const zh: Messages = {
 
   rules: "规则",
   rules_add: "添加",
+  rules_search: "搜索规则…",
+  rules_no_match: "没有匹配的规则",
   rules_empty: "还没有规则。",
   rules_empty_hint: "添加一条，或加载预设。",
   rules_menu: "导出或导入规则",
@@ -304,6 +306,7 @@ export const zh: Messages = {
   filter_depth: "深度限制",
   filter_depth_all: "全部",
   filter_folders: "同时重命名文件夹",
+  filter_root: "包含拖入的文件夹本身",
   filter_hidden: "包含隐藏文件",
   filter_more: "更多筛选",
   filter_fewer: "收起筛选",

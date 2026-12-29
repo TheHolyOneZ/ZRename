@@ -1,8 +1,8 @@
 use crate::dto::*;
-use crate::state::AppState;
+use crate::state::{AppState, Watching};
 use std::path::{Path, PathBuf};
 use tauri::State;
-use zrename_core::execute::{execute, ConflictPolicy, ExecuteOptions};
+use zrename_core::execute::{execute, ConflictPolicy, ExecuteOptions, Move};
 use zrename_core::journal::{self, Journal, UndoOptions};
 use zrename_core::model::{FileEntry, FsProfile, RuleSpec, Scope};
 use zrename_core::plan::{self, build_plan, PlanOptions};
@@ -282,7 +282,7 @@ pub fn rescan(app: tauri::AppHandle, state: State<AppState>) -> Res<SummaryDto> 
     let entries = scan_with_progress(&roots, &opts, &mut progress_to(&app)).map_err(err)?;
     let mut s = state.session.lock().map_err(err)?;
     if s.roots == roots {
-        s.entries = entries;
+        s.set_entries(entries);
     }
     state.meta.clear();
     replan(&mut s, &state.meta)
@@ -313,7 +313,7 @@ pub fn set_scan_options(
     let entries = scan_with_progress(&roots, &options, &mut progress_to(&app)).map_err(err)?;
     let mut s = state.session.lock().map_err(err)?;
     if s.roots == roots && s.scan_opts == options {
-        s.entries = entries;
+        s.set_entries(entries);
     }
     replan(&mut s, &state.meta)
 }
@@ -333,6 +333,7 @@ pub fn close_folder(state: State<AppState>) -> Res<SummaryDto> {
 
 #[tauri::command]
 pub async fn apply(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     preset: Option<String>,
     paranoid: bool,
@@ -358,7 +359,11 @@ pub async fn apply(
     };
 
     let journal_dir = journal::default_dir().map_err(err)?;
-    let report = tauri::async_runtime::spawn_blocking(move || {
+    let moves_a_root = rows
+        .iter()
+        .any(|r| r.is_dir && r.status.is_actionable() && roots.contains(&r.from));
+    let watching = pause_watch(&state, moves_a_root)?;
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         execute(
             &rows,
             &profile,
@@ -373,30 +378,38 @@ pub async fn apply(
         )
     })
     .await
-    .map_err(err)?
-    .map_err(err)?;
+    .map_err(err)
+    .and_then(|done| done.map_err(err));
 
-    Ok(ApplyResult {
-        renamed: report.renamed,
-        two_phase: report.two_phase,
-        skipped: report
-            .skipped
-            .iter()
-            .map(|(p, w)| [p.to_string_lossy().into_owned(), w.clone()])
-            .collect(),
-        failed: report
-            .failed
-            .iter()
-            .map(|(p, w)| [p.to_string_lossy().into_owned(), w.clone()])
-            .collect(),
-        stranded: report
-            .stranded
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect(),
-        journal_id: report.journal_id.clone(),
-        clean: report.is_clean(),
-    })
+    let roots = follow(
+        &state,
+        outcome.as_ref().map(|r| &r.moves[..]).unwrap_or(&[]),
+    )?;
+    resume_watch(&app, &state, watching);
+    Ok(ApplyResult::of(&outcome?, roots))
+}
+
+fn follow(state: &AppState, moves: &[Move]) -> Res<Vec<String>> {
+    let mut s = state.session.lock().map_err(err)?;
+    s.follow(moves);
+    Ok(s.root_names())
+}
+
+fn pause_watch(state: &AppState, wanted: bool) -> Res<Option<Watching>> {
+    if !wanted {
+        return Ok(None);
+    }
+    Ok(state.watch.lock().map_err(err)?.take())
+}
+
+fn resume_watch(app: &tauri::AppHandle, state: &AppState, paused: Option<Watching>) {
+    use tauri::Emitter;
+    let Some(paused) = paused else { return };
+    let preset = paused.preset.clone();
+    drop(paused);
+    if let Err(message) = start_watch(app, state, preset) {
+        let _ = app.emit("zrename://watch-stopped", message);
+    }
 }
 
 #[tauri::command(async)]
@@ -426,7 +439,12 @@ pub fn clear_history() -> Res<usize> {
 }
 
 #[tauri::command]
-pub async fn undo_batch(id: Option<String>, force: bool) -> Res<UndoResult> {
+pub async fn undo_batch(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: Option<String>,
+    force: bool,
+) -> Res<UndoResult> {
     let dir = journal::default_dir().map_err(err)?;
     let all = journal::list(&dir).map_err(err)?;
     let chosen = match &id {
@@ -438,7 +456,8 @@ pub async fn undo_batch(id: Option<String>, force: bool) -> Res<UndoResult> {
     };
 
     let path = chosen.path.clone();
-    let (report, total) = tauri::async_runtime::spawn_blocking(move || {
+    let watching = pause_watch(&state, true)?;
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         let j = Journal::load(&path)?;
         let r = journal::undo(
             &j,
@@ -450,10 +469,18 @@ pub async fn undo_batch(id: Option<String>, force: bool) -> Res<UndoResult> {
         Ok::<_, zrename_core::CoreError>((r, j.entries.len()))
     })
     .await
-    .map_err(err)?
-    .map_err(err)?;
+    .map_err(err)
+    .and_then(|done| done.map_err(err));
+
+    let roots = follow(
+        &state,
+        outcome.as_ref().map(|(r, _)| &r.moves[..]).unwrap_or(&[]),
+    )?;
+    resume_watch(&app, &state, watching);
+    let (report, total) = outcome?;
 
     Ok(UndoResult {
+        roots,
         reverted: report.reverted,
         total,
         skipped: report
@@ -923,6 +950,10 @@ pub fn watch_start(
     state: State<AppState>,
     preset: Option<String>,
 ) -> Res<()> {
+    start_watch(&app, &state, preset)
+}
+
+fn start_watch(app: &tauri::AppHandle, state: &AppState, preset: Option<String>) -> Res<()> {
     use tauri::{Emitter, Manager};
 
     let (roots, recursive) = {
@@ -934,6 +965,7 @@ pub fn watch_start(
     };
 
     let handle = app.clone();
+    let kept = preset.clone();
     let watch = zrename_core::watch::watch(
         &roots,
         recursive,
@@ -953,7 +985,10 @@ pub fn watch_start(
     )
     .map_err(err)?;
 
-    *state.watch.lock().map_err(err)? = Some(watch);
+    *state.watch.lock().map_err(err)? = Some(Watching {
+        _watch: watch,
+        preset: kept,
+    });
     Ok(())
 }
 
@@ -1011,25 +1046,6 @@ fn apply_to_arrivals(
     )
     .map_err(err)?;
 
-    Ok(Some(ApplyResult {
-        renamed: report.renamed,
-        two_phase: report.two_phase,
-        skipped: report
-            .skipped
-            .iter()
-            .map(|(p, w)| [p.to_string_lossy().into_owned(), w.clone()])
-            .collect(),
-        failed: report
-            .failed
-            .iter()
-            .map(|(p, w)| [p.to_string_lossy().into_owned(), w.clone()])
-            .collect(),
-        stranded: report
-            .stranded
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect(),
-        journal_id: report.journal_id.clone(),
-        clean: report.is_clean(),
-    }))
+    let roots = state.session.lock().map_err(err)?.root_names();
+    Ok(Some(ApplyResult::of(&report, roots)))
 }

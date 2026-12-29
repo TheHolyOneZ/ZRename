@@ -106,6 +106,8 @@ export const pt: Messages = {
 
   rules: "Regras",
   rules_add: "Adicionar",
+  rules_search: "Buscar regras…",
+  rules_no_match: "Nenhuma regra correspondente",
   rules_empty: "Ainda não há regras.",
   rules_empty_hint: "Adicione uma ou carregue uma predefinição.",
   rules_menu: "Exportar ou importar regras",
@@ -304,6 +306,7 @@ export const pt: Messages = {
   filter_depth: "Limite de níveis",
   filter_depth_all: "todos",
   filter_folders: "Renomear pastas também",
+  filter_root: "Incluir a própria pasta solta",
   filter_hidden: "Incluir arquivos ocultos",
   filter_more: "Mais filtros",
   filter_fewer: "Menos filtros",

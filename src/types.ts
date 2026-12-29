@@ -74,6 +74,7 @@ export interface ScanOptions {
   max_depth: number | null;
   include_files: boolean;
   include_dirs: boolean;
+  include_root: boolean;
   include_hidden: boolean;
   follow_symlinks: boolean;
   include_globs: string[];
@@ -91,6 +92,7 @@ export const defaultScanOptions = (): ScanOptions => ({
   max_depth: null,
   include_files: true,
   include_dirs: false,
+  include_root: false,
   include_hidden: false,
   follow_symlinks: false,
   include_globs: [],
@@ -195,6 +197,7 @@ export interface ApplyResult {
   stranded: string[];
   journalId: string | null;
   clean: boolean;
+  roots: string[];
 }
 
 export interface UndoSkip { name: string; kind: string; detail: string }
@@ -205,6 +208,7 @@ export interface UndoResult {
   skipped: UndoSkip[];
   failed: [string, string][];
   clean: boolean;
+  roots: string[];
 }
 
 export interface HistoryEntry {

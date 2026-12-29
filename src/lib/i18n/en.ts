@@ -104,6 +104,8 @@ export const en = {
 
   rules: "Rules",
   rules_add: "Add",
+  rules_search: "Search rules…",
+  rules_no_match: "No matching rules",
   rules_empty: "No rules yet.",
   rules_empty_hint: "Add one, or load a preset.",
   rules_menu: "Export or import rules",
@@ -302,6 +304,7 @@ export const en = {
   filter_depth: "Depth limit",
   filter_depth_all: "all",
   filter_folders: "Rename folders too",
+  filter_root: "Include the dropped folder itself",
   filter_hidden: "Include hidden files",
   filter_more: "More filters",
   filter_fewer: "Fewer filters",

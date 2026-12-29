@@ -106,6 +106,8 @@ export const de: Messages = {
 
   rules: "Regeln",
   rules_add: "Neu",
+  rules_search: "Regeln suchen…",
+  rules_no_match: "Keine passenden Regeln",
   rules_empty: "Noch keine Regeln.",
   rules_empty_hint: "Eine hinzufügen oder eine Vorlage laden.",
   rules_menu: "Regeln exportieren oder importieren",
@@ -304,6 +306,7 @@ export const de: Messages = {
   filter_depth: "Maximale Tiefe",
   filter_depth_all: "alle",
   filter_folders: "Auch Ordner umbenennen",
+  filter_root: "Den abgelegten Ordner selbst einbeziehen",
   filter_hidden: "Versteckte Dateien einbeziehen",
   filter_more: "Mehr Filter",
   filter_fewer: "Weniger Filter",

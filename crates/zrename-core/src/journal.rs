@@ -1,6 +1,11 @@
 use crate::error::{CoreError, Result};
+use crate::execute::{order_steps, temp_path, Move, Step};
+use crate::fsinfo::detect_profile;
+use crate::model::{FsProfile, PlanRow, RowStatus};
+use crate::validate::fold_path;
 use chrono::{DateTime, Local, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -177,6 +182,9 @@ pub struct UndoReport {
     pub reverted: usize,
     pub skipped: Vec<UndoSkip>,
     pub failed: Vec<(PathBuf, String)>,
+
+    #[serde(skip)]
+    pub moves: Vec<Move>,
 }
 
 impl UndoReport {
@@ -192,30 +200,209 @@ pub struct UndoOptions {
 }
 
 pub fn undo(journal: &Journal, opts: &UndoOptions) -> UndoReport {
-    let mut report = UndoReport::default();
+    let entries = &journal.entries;
+    let rows: Vec<PlanRow> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, e)| PlanRow {
+            index,
+            from: e.from.clone(),
+            to: e.to.clone(),
+            status: RowStatus::Ok,
+            is_dir: e.is_dir,
+            is_symlink: false,
+            case_only: false,
+        })
+        .collect();
+    let profile = entries
+        .first()
+        .map(|e| detect_profile(&e.to))
+        .unwrap_or_else(FsProfile::platform_default);
+    let mut steps = order_steps(&rows, &profile);
+    steps.reverse();
 
-    for entry in journal.entries.iter().rev() {
-        match check_entry(entry, opts.force) {
-            Err(skip) => report.skipped.push(*skip),
-            Ok(()) => {
-                if opts.dry_run {
-                    report.reverted += 1;
-                    continue;
+    let fold = |p: &Path| fold_path(&profile, p);
+    let mut run = Undoing {
+        opts,
+        report: UndoReport::default(),
+        vacated: HashSet::new(),
+    };
+    let mut lifted: HashMap<usize, PathBuf> = HashMap::new();
+    let mut at = 0;
+
+    while at < steps.len() {
+        match steps[at] {
+            Step::Direct(i) => {
+                let entry = &entries[i];
+                match run.check(entry, false) {
+                    Err(skip) => run.report.skipped.push(*skip),
+                    Ok(()) => run.put_back(&entry.to, entry),
                 }
-                if let Some(parent) = entry.from.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+                at += 1;
+            }
+
+            Step::FromTemp(_) => {
+                let group: Vec<usize> = steps[at..]
+                    .iter()
+                    .take_while(|s| matches!(s, Step::FromTemp(_)))
+                    .map(|s| s.row())
+                    .collect();
+                at += group.len();
+
+                let mut leaving: HashMap<String, usize> =
+                    group.iter().map(|&i| (fold(&entries[i].to), i)).collect();
+                let mut going = group;
+                loop {
+                    let before = going.len();
+                    going.retain(|&i| {
+                        let entry = &entries[i];
+                        let vacant = leaving.contains_key(&fold(&entry.from));
+                        match run.check(entry, vacant) {
+                            Ok(()) => true,
+                            Err(skip) => {
+                                leaving.remove(&fold(&entry.to));
+                                run.report.skipped.push(*skip);
+                                false
+                            }
+                        }
+                    });
+                    if going.len() == before {
+                        break;
+                    }
                 }
-                match std::fs::rename(&entry.to, &entry.from) {
-                    Ok(()) => report.reverted += 1,
-                    Err(e) => report.failed.push((entry.to.clone(), e.to_string())),
+
+                for i in going {
+                    let entry = &entries[i];
+                    let temp = temp_path(&entry.to);
+                    if opts.dry_run {
+                        run.vacated.insert(run.locate(&entry.to));
+                        run.moved(&entry.to, &temp, entry.is_dir);
+                        lifted.insert(i, temp);
+                        continue;
+                    }
+                    match std::fs::rename(&entry.to, &temp) {
+                        Ok(()) => {
+                            run.moved(&entry.to, &temp, entry.is_dir);
+                            lifted.insert(i, temp);
+                        }
+                        Err(e) => run.report.failed.push((entry.to.clone(), e.to_string())),
+                    }
                 }
+            }
+
+            Step::ToTemp(i) => {
+                if let Some(temp) = lifted.remove(&i) {
+                    let entry = &entries[i];
+                    if !opts.dry_run && std::fs::symlink_metadata(&entry.from).is_ok() {
+                        run.set_down(&temp, entry);
+                    } else {
+                        run.put_back(&temp, entry);
+                    }
+                }
+                at += 1;
             }
         }
     }
-    report
+    run.report
 }
 
-fn check_entry(entry: &JournalEntry, force: bool) -> std::result::Result<(), Box<UndoSkip>> {
+struct Undoing<'a> {
+    opts: &'a UndoOptions,
+    report: UndoReport,
+    vacated: HashSet<PathBuf>,
+}
+
+impl Undoing<'_> {
+    fn moved(&mut self, from: &Path, to: &Path, is_dir: bool) {
+        self.report.moves.push(Move {
+            from: from.to_path_buf(),
+            to: to.to_path_buf(),
+            is_dir,
+        });
+    }
+
+    fn locate(&self, path: &Path) -> PathBuf {
+        let mut real = path.to_path_buf();
+        if self.opts.dry_run {
+            for m in self.report.moves.iter().rev().filter(|m| m.is_dir) {
+                if let Ok(rest) = real.strip_prefix(&m.to) {
+                    if !rest.as_os_str().is_empty() {
+                        real = m.from.join(rest);
+                    }
+                }
+            }
+        }
+        real
+    }
+
+    fn check(&self, entry: &JournalEntry, vacant: bool) -> std::result::Result<(), Box<UndoSkip>> {
+        let from = self.locate(&entry.from);
+        let vacant = vacant || self.vacated.contains(&from);
+        check_entry(
+            entry,
+            &self.locate(&entry.to),
+            &from,
+            vacant,
+            self.opts.force,
+        )
+    }
+
+    fn put_back(&mut self, at: &Path, entry: &JournalEntry) {
+        if self.opts.dry_run {
+            self.vacated.insert(self.locate(at));
+            self.report.reverted += 1;
+            self.moved(at, &entry.from, entry.is_dir);
+            return;
+        }
+        if let Some(parent) = entry.from.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::rename(at, &entry.from) {
+            Ok(()) => {
+                self.report.reverted += 1;
+                self.moved(at, &entry.from, entry.is_dir);
+            }
+            Err(e) => {
+                let left_at = if at == entry.to || self.restore(at, entry) {
+                    entry.to.clone()
+                } else {
+                    at.to_path_buf()
+                };
+                self.report.failed.push((left_at, e.to_string()));
+            }
+        }
+    }
+
+    fn set_down(&mut self, temp: &Path, entry: &JournalEntry) {
+        let detail = format!("{} exists again", entry.from.display());
+        if self.restore(temp, entry) {
+            self.report.skipped.push(UndoSkip {
+                entry: entry.clone(),
+                kind: DriftKind::OldNameTaken,
+                detail,
+            });
+        } else {
+            self.report.failed.push((temp.to_path_buf(), detail));
+        }
+    }
+
+    fn restore(&mut self, temp: &Path, entry: &JournalEntry) -> bool {
+        let free = std::fs::symlink_metadata(&entry.to).is_err();
+        let restored = free && std::fs::rename(temp, &entry.to).is_ok();
+        if restored {
+            self.moved(temp, &entry.to, entry.is_dir);
+        }
+        restored
+    }
+}
+
+fn check_entry(
+    entry: &JournalEntry,
+    to: &Path,
+    from: &Path,
+    vacant: bool,
+    force: bool,
+) -> std::result::Result<(), Box<UndoSkip>> {
     let skip = |kind, detail: String| {
         Box::new(UndoSkip {
             entry: entry.clone(),
@@ -224,14 +411,14 @@ fn check_entry(entry: &JournalEntry, force: bool) -> std::result::Result<(), Box
         })
     };
 
-    let Ok(meta) = std::fs::symlink_metadata(&entry.to) else {
+    let Ok(meta) = std::fs::symlink_metadata(to) else {
         return Err(skip(
             DriftKind::Missing,
             format!("{} is gone", entry.to.display()),
         ));
     };
 
-    if !force {
+    if !force && !(entry.is_dir && meta.is_dir()) {
         if meta.len() != entry.size {
             return Err(skip(
                 DriftKind::Modified,
@@ -249,7 +436,7 @@ fn check_entry(entry: &JournalEntry, force: bool) -> std::result::Result<(), Box
         }
     }
 
-    if entry.from != entry.to && std::fs::symlink_metadata(&entry.from).is_ok() {
+    if !vacant && entry.from != entry.to && std::fs::symlink_metadata(from).is_ok() {
         return Err(skip(
             DriftKind::OldNameTaken,
             format!("{} exists again", entry.from.display()),

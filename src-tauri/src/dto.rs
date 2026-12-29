@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use zrename_core::execute::ExecuteReport;
 use zrename_core::export;
 use zrename_core::model::{DiffSpan, Plan, PlanRow, RowStatus, RuleSpec};
 use zrename_core::rules::RuleProblem;
@@ -189,6 +191,31 @@ pub struct ApplyResult {
     pub stranded: Vec<String>,
     pub journal_id: Option<String>,
     pub clean: bool,
+    pub roots: Vec<String>,
+}
+
+impl ApplyResult {
+    pub fn of(report: &ExecuteReport, roots: Vec<String>) -> Self {
+        let named = |list: &[(PathBuf, String)]| {
+            list.iter()
+                .map(|(p, w)| [p.to_string_lossy().into_owned(), w.clone()])
+                .collect()
+        };
+        Self {
+            renamed: report.renamed,
+            two_phase: report.two_phase,
+            skipped: named(&report.skipped),
+            failed: named(&report.failed),
+            stranded: report
+                .stranded
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            journal_id: report.journal_id.clone(),
+            clean: report.is_clean(),
+            roots,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -199,6 +226,7 @@ pub struct UndoResult {
     pub skipped: Vec<SkipDto>,
     pub failed: Vec<[String; 2]>,
     pub clean: bool,
+    pub roots: Vec<String>,
 }
 
 #[derive(Serialize)]

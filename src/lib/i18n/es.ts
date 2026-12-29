@@ -106,6 +106,8 @@ export const es: Messages = {
 
   rules: "Reglas",
   rules_add: "Añadir",
+  rules_search: "Buscar reglas…",
+  rules_no_match: "No hay reglas que coincidan",
   rules_empty: "Aún no hay reglas.",
   rules_empty_hint: "Añade una o carga una plantilla.",
   rules_menu: "Exportar o importar reglas",
@@ -304,6 +306,7 @@ export const es: Messages = {
   filter_depth: "Límite de niveles",
   filter_depth_all: "todos",
   filter_folders: "Renombrar también carpetas",
+  filter_root: "Incluir la propia carpeta soltada",
   filter_hidden: "Incluir archivos ocultos",
   filter_more: "Más filtros",
   filter_fewer: "Menos filtros",

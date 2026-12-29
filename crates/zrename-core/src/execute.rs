@@ -59,19 +59,15 @@ pub fn order_steps(rows: &[PlanRow], profile: &FsProfile) -> Vec<Step> {
         source_of.insert(fold(&rows[i].from), node);
     }
 
-    let mut deps: Vec<Vec<usize>> = vec![Vec::new(); live.len()];
+    let mut occupant: Vec<Option<usize>> = vec![None; live.len()];
+    let mut inside: Vec<Vec<usize>> = vec![Vec::new(); live.len()];
     for (node, &i) in live.iter().enumerate() {
-        if let Some(&occupant) = source_of.get(&fold(&rows[i].to)) {
-            deps[node].push(occupant);
-        }
+        occupant[node] = source_of.get(&fold(&rows[i].to)).copied();
         if rows[i].is_dir {
             let prefix = fold(&rows[i].from);
             for (other, &j) in live.iter().enumerate() {
-                if other == node {
-                    continue;
-                }
-                if is_inside(&fold(&rows[j].from), &prefix) {
-                    deps[node].push(other);
+                if other != node && is_inside(&fold(&rows[j].from), &prefix) {
+                    inside[node].push(other);
                 }
             }
         }
@@ -79,8 +75,8 @@ pub fn order_steps(rows: &[PlanRow], profile: &FsProfile) -> Vec<Step> {
 
     let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); live.len()];
     let mut indegree: Vec<usize> = vec![0; live.len()];
-    for (node, list) in deps.iter().enumerate() {
-        for &d in list {
+    for node in 0..live.len() {
+        for &d in occupant[node].iter().chain(&inside[node]) {
             dependents[d].push(node);
             indegree[node] += 1;
         }
@@ -91,29 +87,70 @@ pub fn order_steps(rows: &[PlanRow], profile: &FsProfile) -> Vec<Step> {
     let mut ready: Vec<usize> = (0..live.len()).filter(|&n| indegree[n] == 0).collect();
     ready.sort_unstable();
 
-    while let Some(node) = ready.pop() {
-        if done[node] {
-            continue;
-        }
-        done[node] = true;
-        steps.push(Step::Direct(live[node]));
-        for &next in &dependents[node] {
-            indegree[next] -= 1;
-            if indegree[next] == 0 {
-                ready.push(next);
+    loop {
+        while let Some(node) = ready.pop() {
+            if done[node] {
+                continue;
             }
+            done[node] = true;
+            steps.push(Step::Direct(live[node]));
+            release(node, &dependents, &mut indegree, &mut ready);
+            ready.sort_unstable();
         }
+
+        let mut stuck: Vec<usize> = (0..live.len()).filter(|&n| !done[n]).collect();
+        if stuck.is_empty() {
+            return steps;
+        }
+        let circling = cycles(&stuck, &occupant, &inside, &done);
+        if !circling.is_empty() {
+            stuck = circling;
+        }
+        steps.extend(stuck.iter().map(|&n| Step::ToTemp(live[n])));
+        steps.extend(stuck.iter().map(|&n| Step::FromTemp(live[n])));
+        for &n in &stuck {
+            done[n] = true;
+        }
+        for &n in &stuck {
+            release(n, &dependents, &mut indegree, &mut ready);
+        }
+        ready.retain(|&n| !done[n]);
         ready.sort_unstable();
     }
+}
 
-    let stuck: Vec<usize> = (0..live.len()).filter(|&n| !done[n]).collect();
-    for &n in &stuck {
-        steps.push(Step::ToTemp(live[n]));
+fn release(node: usize, dependents: &[Vec<usize>], indegree: &mut [usize], ready: &mut Vec<usize>) {
+    for &next in &dependents[node] {
+        indegree[next] -= 1;
+        if indegree[next] == 0 {
+            ready.push(next);
+        }
     }
-    for &n in &stuck {
-        steps.push(Step::FromTemp(live[n]));
+}
+
+fn cycles(
+    stuck: &[usize],
+    occupant: &[Option<usize>],
+    inside: &[Vec<usize>],
+    done: &[bool],
+) -> Vec<usize> {
+    let free = |n: usize| !done[n] && inside[n].iter().all(|&c| done[c]);
+    let mut visited = vec![false; done.len()];
+    let mut found = Vec::new();
+    for &start in stuck {
+        let mut path: Vec<usize> = Vec::new();
+        let mut at = Some(start);
+        while let Some(n) = at.filter(|&n| !visited[n] && free(n)) {
+            visited[n] = true;
+            path.push(n);
+            at = occupant[n];
+        }
+        if let Some(from) = at.and_then(|n| path.iter().position(|&p| p == n)) {
+            found.extend_from_slice(&path[from..]);
+        }
     }
-    steps
+    found.sort_unstable();
+    found
 }
 
 fn is_inside(path: &str, dir: &str) -> bool {
@@ -143,6 +180,27 @@ impl Default for ExecuteOptions<'_> {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Move {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub is_dir: bool,
+}
+
+pub fn relocate(path: &Path, moves: &[Move]) -> PathBuf {
+    let mut now = path.to_path_buf();
+    for m in moves {
+        if now == m.from {
+            now = m.to.clone();
+        } else if m.is_dir {
+            if let Ok(rest) = now.strip_prefix(&m.from) {
+                now = m.to.join(rest);
+            }
+        }
+    }
+    now
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ExecuteReport {
     pub renamed: usize,
@@ -153,11 +211,22 @@ pub struct ExecuteReport {
     pub journal_id: Option<String>,
 
     pub stranded: Vec<PathBuf>,
+
+    #[serde(skip)]
+    pub moves: Vec<Move>,
 }
 
 impl ExecuteReport {
     pub fn is_clean(&self) -> bool {
         self.failed.is_empty() && self.stranded.is_empty()
+    }
+
+    fn moved(&mut self, from: &Path, to: &Path, is_dir: bool) {
+        self.moves.push(Move {
+            from: from.to_path_buf(),
+            to: to.to_path_buf(),
+            is_dir,
+        });
     }
 }
 
@@ -215,6 +284,7 @@ pub fn execute(
                 }
                 match rename(&row.from, &temp) {
                     Ok(()) => {
+                        report.moved(&row.from, &temp, row.is_dir);
                         temps.insert(i, temp);
                     }
                     Err(e) => report.failed.push((row.from.clone(), e.to_string())),
@@ -235,10 +305,10 @@ pub fn execute(
                         report.renamed += 1;
                         report.two_phase += 1;
                     }
-                    Outcome::Skipped => rollback(&temp, &row.from, &mut report),
-                    Outcome::Failed => rollback(&temp, &row.from, &mut report),
+                    Outcome::Skipped => rollback(&temp, row, &mut report),
+                    Outcome::Failed => rollback(&temp, row, &mut report),
                     Outcome::Stop => {
-                        rollback(&temp, &row.from, &mut report);
+                        rollback(&temp, row, &mut report);
                         break;
                     }
                 }
@@ -259,7 +329,7 @@ pub fn execute(
     }
 
     for (i, temp) in temps {
-        rollback(&temp, &rows[i].from, &mut report);
+        rollback(&temp, &rows[i], &mut report);
     }
 
     Ok(report)
@@ -314,7 +384,10 @@ fn settle(src: &Path, row: &PlanRow, opts: &ExecuteOptions, report: &mut Execute
     }
 
     match rename(src, &target) {
-        Ok(()) => Outcome::Renamed,
+        Ok(()) => {
+            report.moved(src, &target, row.is_dir);
+            Outcome::Renamed
+        }
         Err(e) => {
             report.failed.push((row.from.clone(), e.to_string()));
             Outcome::Failed
@@ -322,9 +395,10 @@ fn settle(src: &Path, row: &PlanRow, opts: &ExecuteOptions, report: &mut Execute
     }
 }
 
-fn rollback(temp: &Path, original: &Path, report: &mut ExecuteReport) {
-    if std::fs::rename(temp, original).is_err() {
-        report.stranded.push(temp.to_path_buf());
+fn rollback(temp: &Path, row: &PlanRow, report: &mut ExecuteReport) {
+    match std::fs::rename(temp, &row.from) {
+        Ok(()) => report.moved(temp, &row.from, row.is_dir),
+        Err(_) => report.stranded.push(temp.to_path_buf()),
     }
 }
 
@@ -369,7 +443,7 @@ pub fn suffixed(to: &Path, taken: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     None
 }
 
-fn temp_path(original: &Path) -> PathBuf {
+pub(crate) fn temp_path(original: &Path) -> PathBuf {
     let dir = original
         .parent()
         .map(|p| p.to_path_buf())
