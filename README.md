@@ -485,6 +485,15 @@ mode = "lower"
 `label` is saved with it and shown in place of the rule type when the preset is
 loaded; leave it out and the rule type is used.
 
+### Finding a rule in a long list
+
+Give rules their own names with <kbd>F2</kbd>, then type part of a name into
+**Search Rules** above the list. Only the list is filtered: hidden rules stay on
+or off as they were and still run, and the preview does not change.
+<kbd>Esc</kbd> clears the search.
+
+<img src="docs/screenshots/search.png" alt="Ten named Find and Replace rules filtered to the three whose names contain the word spaces, with the preview still showing all changes" />
+
 ### Moving rules to another computer
 
 The **⇅** button above the rule list exports the current rules as TOML or JSON

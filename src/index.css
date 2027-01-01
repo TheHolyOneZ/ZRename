@@ -169,6 +169,14 @@ input:focus, textarea:focus, .zr-input:focus {
   box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
+.zr-rule-search {
+  display: block;
+  width: 100%;
+  padding-left: 26px;
+  text-overflow: ellipsis;
+}
+.zr-rule-search::placeholder { color: var(--text); opacity: 0.6; }
+
 .zr-input[data-invalid] { border-color: var(--collision); }
 
 input[type="number"] { -moz-appearance: textfield; appearance: textfield; }

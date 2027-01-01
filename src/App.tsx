@@ -24,7 +24,7 @@ import { Settings } from "./components/Settings";
 import { Titlebar } from "./components/Titlebar";
 import { Toasts } from "./components/Toast";
 import { TopBar } from "./components/TopBar";
-import { RULE_ORDER, ruleLabel } from "./lib/rules";
+import { RULE_ORDER, matchesRule, ruleLabel } from "./lib/rules";
 import { middleEllipsis } from "./lib/format";
 import { useRuleStore } from "./store/useRuleStore";
 import { useSessionStore } from "./store/useSessionStore";
@@ -36,6 +36,7 @@ export default function App() {
   const session = useSessionStore();
   const rules = useRuleStore((s) => s.rules);
   const selectedId = useRuleStore((s) => s.selectedId);
+  const query = useRuleStore((s) => s.query);
   const settings = useSettingsStore();
 
   const [palette, setPalette] = useState(false);
@@ -44,6 +45,7 @@ export default function App() {
   const [dupes, setDupes] = useState(false);
 
   const selected = rules.find((r) => r.id === selectedId) ?? null;
+  const shownId = selected && matchesRule(selected, query) ? selected.id : null;
 
   useEffect(() => {
     session.init();
@@ -120,35 +122,35 @@ export default function App() {
       }
       if (typing) return;
 
-      if (ctrl && e.key.toLowerCase() === "d" && selectedId) {
+      if (ctrl && e.key.toLowerCase() === "d" && shownId) {
         e.preventDefault();
-        useRuleStore.getState().duplicate(selectedId);
+        useRuleStore.getState().duplicate(shownId);
         return;
       }
-      if (e.key === "F2" && selectedId) {
+      if (e.key === "F2" && shownId) {
         e.preventDefault();
-        window.dispatchEvent(new CustomEvent("zrename:rename-rule", { detail: selectedId }));
+        window.dispatchEvent(new CustomEvent("zrename:rename-rule", { detail: shownId }));
         return;
       }
-      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && selectedId) {
+      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && shownId) {
         e.preventDefault();
-        useRuleStore.getState().nudge(selectedId, e.key === "ArrowUp" ? -1 : 1);
+        useRuleStore.getState().nudge(shownId, e.key === "ArrowUp" ? -1 : 1);
         return;
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !onControl) {
+      if ((e.key === "Delete" || e.key === "Backspace") && shownId && !onControl) {
         e.preventDefault();
-        useRuleStore.getState().remove(selectedId);
+        useRuleStore.getState().remove(shownId);
         return;
       }
-      if (e.key === " " && selectedId && !onControl) {
+      if (e.key === " " && shownId && !onControl) {
         e.preventDefault();
-        useRuleStore.getState().toggle(selectedId);
+        useRuleStore.getState().toggle(shownId);
       }
     }
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId]);
+  }, [shownId]);
 
   const subtitle = session.scan ? middleEllipsis(session.scan.roots[0] ?? "", 52) : undefined;
 

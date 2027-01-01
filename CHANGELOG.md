@@ -5,6 +5,30 @@ Downloads for every version are on the
 [releases page](https://github.com/TheHolyOneZ/ZRename/releases) and at
 [zsync.eu/zrename](https://zsync.eu/zrename/).
 
+## [0.1.9] — 2027-01-01
+
+Your own rules can be searched by name, which helps when many of them are the
+same type.
+
+### New
+
+- **Search your rules.** The **Search Rules** field above the rule list shows
+  only the rules whose name contains what you type, for example `underscore` for
+  "Replace underscores". Upper and lower case do not matter, and a rule without
+  its own name is found by its type. <kbd>Esc</kbd> or an empty field brings the
+  full list back. Hidden rules keep working and the preview does not change.
+  ([#12](https://github.com/TheHolyOneZ/ZRename/issues/12))
+
+### Changed
+
+- The search field and the **Add** button stay in view while you scroll through
+  a long list of rules.
+- A rule card shows more of a long custom name. The rule type next to it is cut
+  off first.
+- While a search hides the selected rule, shortcuts such as <kbd>Delete</kbd> and
+  <kbd>Space</kbd> leave it alone. Adding a rule or loading a preset clears the
+  search.
+
 ## [0.1.8] — 2026-12-29
 
 The folder you drop in can be renamed as well, rules can be searched by name,

@@ -106,6 +106,7 @@ export const zh: Messages = {
 
   rules: "规则",
   rules_add: "添加",
+  rules_filter: "搜索规则",
   rules_search: "搜索规则…",
   rules_no_match: "没有匹配的规则",
   rules_empty: "还没有规则。",

@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { defaultRule, newId } from "../lib/rules";
+import { defaultRule, matchesRule, newId } from "../lib/rules";
 import type { RuleName, RuleSpec } from "../types";
 
 interface RuleState {
   rules: RuleSpec[];
   selectedId: string | null;
+  query: string;
+  setQuery: (query: string) => void;
   setRules: (rules: RuleSpec[]) => void;
   add: (kind: RuleName) => void;
   update: (id: string, patch: Partial<RuleSpec>) => void;
@@ -23,13 +25,16 @@ export const useRuleStore = create<RuleState>()(
     (set, get) => ({
     rules: [],
     selectedId: null,
+    query: "",
+
+    setQuery: (query) => set({ query }),
 
     setRules: (rules) =>
-      set({ rules, selectedId: rules.length > 0 ? rules[0].id : null }),
+      set({ rules, selectedId: rules.length > 0 ? rules[0].id : null, query: "" }),
 
     add: (kind) => {
       const rule = defaultRule(kind);
-      set((s) => ({ rules: [...s.rules, rule], selectedId: rule.id }));
+      set((s) => ({ rules: [...s.rules, rule], selectedId: rule.id, query: "" }));
     },
 
     update: (id, patch) =>
@@ -39,10 +44,11 @@ export const useRuleStore = create<RuleState>()(
 
     remove: (id) =>
       set((s) => {
-        const at = s.rules.findIndex((r) => r.id === id);
+        const shown = s.rules.filter((r) => r.id === id || matchesRule(r, s.query));
+        const at = shown.findIndex((r) => r.id === id);
         const rules = s.rules.filter((r) => r.id !== id);
 
-        const next = rules[Math.min(at, rules.length - 1)];
+        const next = shown[at + 1] ?? shown[at - 1];
         return { rules, selectedId: s.selectedId === id ? (next?.id ?? null) : s.selectedId };
       }),
 
@@ -81,7 +87,7 @@ export const useRuleStore = create<RuleState>()(
 
     select: (selectedId) => set({ selectedId }),
 
-      clear: () => set({ rules: [], selectedId: null }),
+      clear: () => set({ rules: [], selectedId: null, query: "" }),
     }),
     {
       name: "zrename.rules",

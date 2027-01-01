@@ -3,9 +3,10 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { ArrowDownUp, Plus } from "lucide-react";
+import { ArrowDownUp, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
+import { matchesRule } from "../lib/rules";
 import { exportRules, importRules } from "../lib/rulesFile";
 import { useRuleStore } from "../store/useRuleStore";
 import { RuleCard } from "./RuleCard";
@@ -14,7 +15,8 @@ import { Popover } from "./ui";
 
 export function RuleStack() {
   const t = useT();
-  const { rules, selectedId, move, add } = useRuleStore();
+  const { rules, selectedId, query, setQuery, move, add } = useRuleStore();
+  const shown = rules.filter((r) => matchesRule(r, query));
   const [addOpen, setAddOpen] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
   const closeAdd = useCallback(() => setAddOpen(false), []);
@@ -47,9 +49,30 @@ export function RuleStack() {
 
   return (
     <div className="flex flex-col shrink-0">
-      <div className="flex items-center justify-between px-3 py-2 shrink-0">
-        <span className="label">{t("rules")}</span>
-        <div className="relative flex items-center gap-0.5">
+      <div
+        className="sticky top-0 z-20 flex items-center gap-1.5 px-2 py-2 shrink-0"
+        style={{ background: "var(--surface-2)" }}
+      >
+        <div className="relative flex-1 min-w-0">
+          <Search
+            size={12}
+            className="absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: "var(--text-3)" }}
+          />
+          <input
+            className="zr-input zr-rule-search"
+            aria-label={t("rules_filter")}
+            placeholder={t("rules_filter")}
+            value={query}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !e.nativeEvent.isComposing) setQuery("");
+            }}
+          />
+        </div>
+        <div className="relative flex items-center gap-0.5 shrink-0">
           <button
             ref={fileRef}
             className="btn btn-ghost !p-1"
@@ -117,15 +140,19 @@ export function RuleStack() {
             <br />
             {t("rules_empty_hint")}
           </button>
+        ) : shown.length === 0 ? (
+          <div role="status" className="px-1 py-1.5 text-[12px]" style={{ color: "var(--text-3)" }}>
+            {t("rules_no_match")}
+          </div>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext items={rules.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+            <SortableContext items={shown.map((r) => r.id)} strategy={verticalListSortingStrategy}>
               <div className="flex flex-col gap-1.5">
-                {rules.map((rule, i) => (
+                {shown.map((rule) => (
                   <RuleCard
                     key={rule.id}
                     rule={rule}
-                    position={i + 1}
+                    position={rules.indexOf(rule) + 1}
                     count={rules.length}
                     selected={rule.id === selectedId}
                   />

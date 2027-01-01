@@ -106,6 +106,7 @@ export const de: Messages = {
 
   rules: "Regeln",
   rules_add: "Neu",
+  rules_filter: "Regeln suchen",
   rules_search: "Regeln suchen…",
   rules_no_match: "Keine passenden Regeln",
   rules_empty: "Noch keine Regeln.",

@@ -104,6 +104,7 @@ export const en = {
 
   rules: "Rules",
   rules_add: "Add",
+  rules_filter: "Search Rules",
   rules_search: "Search rules…",
   rules_no_match: "No matching rules",
   rules_empty: "No rules yet.",

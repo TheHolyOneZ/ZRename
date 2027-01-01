@@ -115,7 +115,7 @@ export function RuleCard({ rule, position, count, selected }: Props) {
               {title}
             </span>
             {named && (
-              <span className="text-[10px] shrink-0" style={{ color: "var(--text-3)" }}>
+              <span className="text-[10px] truncate min-w-0 shrink-[999]" style={{ color: "var(--text-3)" }}>
                 {typeLabel}
               </span>
             )}

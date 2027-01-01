@@ -15,6 +15,10 @@ export function ruleTitle(rule: RuleSpec): string {
   return rule.label?.trim() || ruleLabel(rule.kind);
 }
 
+export function matchesRule(rule: RuleSpec, query: string): boolean {
+  return ruleTitle(rule).toLowerCase().includes(query.trim().toLowerCase());
+}
+
 export function cleanLabel(text: string): string | undefined {
   const trimmed = text.replace(/\s+/g, " ").trim();
   return trimmed ? trimmed.slice(0, MAX_LABEL) : undefined;
